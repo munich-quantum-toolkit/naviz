@@ -14,7 +14,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-import mqt.nox
+import mqt.nox.utils
 import nox
 
 nox.needs_version = ">=2026.10.20"
@@ -33,35 +33,8 @@ def lint(session: nox.Session) -> None:
 @nox.session(python=PYTHON_ALL_VERSIONS, reuse_venv=True, default=True)
 def tests(session: nox.Session) -> None:
     """Run the test suite."""
-    env = {"UV_PROJECT_ENVIRONMENT": session.virtualenv.location}
-    # install build and test dependencies on top of the existing environment
-    session.run(
-        "uv",
-        "sync",
-        "--inexact",
-        "--only-group",
-        "build",
-        "--only-group",
-        "test",
-        env=env,
-    )
-    session.run(
-        "uv",
-        "sync",
-        "--inexact",
-        "--no-dev",  # do not auto-install dev dependencies
-        "--no-build-isolation-package",
-        "mqt-naviz",  # build the project without isolation
-        env=env,
-    )
-    session.run(
-        "uv",
-        "run",
-        "--no-sync",  # do not sync as everything is already installed
-        "pytest",
-        *session.posargs,
-        env=env,
-    )
+    mqt.nox.utils.install(session, build_isolation=False, groups=["test"])
+    session.run("pytest", *session.posargs)
 
 
 @nox.session(python="3.14", reuse_venv=True)
@@ -75,19 +48,10 @@ def docs(session: nox.Session) -> None:
     mqt.nox.docs(session, build_isolation=False)
 
 
-@nox.session(reuse_venv=True, venv_backend="uv")
+@nox.session(reuse_venv=True)
 def stubs(session: nox.Session) -> None:
-    """Generate type stubs for Python bindings using nanobind."""
-    env = {"UV_PROJECT_ENVIRONMENT": session.virtualenv.location}
-    session.run(
-        "uv",
-        "sync",
-        "--no-editable",
-        "--no-dev",
-        "--group",
-        "build",
-        env=env,
-    )
+    """Generate type stubs for the Python bindings."""
+    mqt.nox.utils.install(session, groups=["build"], install_args=["--no-editable"])
 
     python_root = Path(__file__).parent / "python"
     package_root = python_root / "mqt" / "naviz"
@@ -105,17 +69,7 @@ def stubs(session: nox.Session) -> None:
         session.warn("No .pyi files found")
         return
 
-    if shutil.which("prek") is None:
-        session.install("prek")
-
-    # Allow both 0 (no issues) and 1 as success codes for fixing up stubs
-    success_codes = [0, 1]
-    session.run("prek", "run", "license-tools", "--files", *pyi_files, external=True, success_codes=success_codes)
-    session.run("prek", "run", "ruff-check", "--files", *pyi_files, external=True, success_codes=success_codes)
-    session.run("prek", "run", "ruff-format", "--files", *pyi_files, external=True, success_codes=success_codes)
-
-    # Run ruff-check again to ensure everything is clean
-    session.run("prek", "run", "ruff-check", "--files", *pyi_files, external=True)
+    mqt.nox.utils.format_stubs(session, pyi_files)
 
 
 if __name__ == "__main__":
