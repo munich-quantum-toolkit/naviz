@@ -1,0 +1,27 @@
+name: 🐍 Test
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  test:
+    name: 🐍 Test
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Rust Toolchain
+        # The Python bindings are a Rust extension module, so the tests need a compiler.
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          cache-key: test-python
+          build-warnings: warn # Don't fail on warnings
+      - name: Setup uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Run tests
+        run: uvx nox -s tests
