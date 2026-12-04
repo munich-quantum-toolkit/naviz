@@ -1,20 +1,23 @@
 #!/usr/bin/env -S uv run --script --quiet
 
 # /// script
-# dependencies = ["nox"]
+# dependencies = [
+#   "nox>=2026.10.20",
+#   "mqt-nox~=1.0.2",
+# ]
 # ///
 
 """Nox sessions."""
 
 from __future__ import annotations
 
-import argparse
 import shutil
 from pathlib import Path
 
+import mqt.nox
 import nox
 
-nox.needs_version = ">=2025.10.16"
+nox.needs_version = ">=2026.10.20"
 nox.options.default_venv_backend = "uv"
 
 
@@ -24,10 +27,7 @@ PYTHON_ALL_VERSIONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
 @nox.session(reuse_venv=True, default=True)
 def lint(session: nox.Session) -> None:
     """Run the linter."""
-    if shutil.which("prek") is None:
-        session.install("prek")
-
-    session.run("prek", "run", "--all-files", *session.posargs, external=True)
+    mqt.nox.lint(session)
 
 
 @nox.session(python=PYTHON_ALL_VERSIONS, reuse_venv=True, default=True)
@@ -66,47 +66,13 @@ def tests(session: nox.Session) -> None:
 
 @nox.session(python="3.14", reuse_venv=True)
 def docs(session: nox.Session) -> None:
-    """Build the docs. Use "--non-interactive" to avoid serving. Pass "-b linkcheck" to check links."""
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-b", dest="builder", default="html", help="Build target (default: html)")
-    args, posargs = parser.parse_known_args(session.posargs)
+    """Build the docs.
 
-    serve = args.builder == "html" and session.interactive
-    if serve:
-        session.install("sphinx-autobuild")
-
-    env = {"UV_PROJECT_ENVIRONMENT": session.virtualenv.location}
-    # install build and docs dependencies on top of the existing environment
-    session.run(
-        "uv",
-        "sync",
-        "--inexact",
-        "--only-group",
-        "build",
-        "--only-group",
-        "docs",
-        env=env,
-    )
-
-    shared_args = [
-        "-n",  # nitpicky mode
-        "-T",  # full tracebacks
-        f"-b={args.builder}",
-        "docs",
-        f"docs/_build/{args.builder}",
-        *posargs,
-    ]
-
-    session.run(
-        "uv",
-        "run",
-        "--no-dev",  # do not auto-install dev dependencies
-        "--no-build-isolation-package",
-        "mqt-naviz",  # build the project without isolation
-        "sphinx-autobuild" if serve else "sphinx-build",
-        *shared_args,
-        env=env,
-    )
+    Use "--non-interactive" to avoid serving. Pass "-b linkcheck" to check links.
+    """
+    if shutil.which("sphinx-rustdocgen") is None:
+        session.run("cargo", "install", "--locked", "sphinx-rustdocgen", external=True)
+    mqt.nox.docs(session, build_isolation=False)
 
 
 @nox.session(reuse_venv=True, venv_backend="uv")
