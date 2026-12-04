@@ -1,5 +1,19 @@
 # Python Package for NAViz
 
+## Installation
+
+```console
+pip install mqt.naviz
+```
+
+Verify the installation:
+
+```console
+python -c "from importlib.metadata import version; print(version('mqt.naviz'))"
+```
+
+This prints the installed package version.
+
 ## Building the wheel
 
 This package uses [`maturin`](https://github.com/PyO3/maturin) to export the
