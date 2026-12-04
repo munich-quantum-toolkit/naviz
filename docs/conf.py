@@ -36,7 +36,7 @@ extensions = [
     "sphinxext.opengraph",
 ]
 
-# Run the Markdown build after HTML because both write the generated Rust API files.
+# Run the Markdown build after HTML so it can reuse the generated Rust API files.
 llms_txt_build_parallel = False
 
 source_suffix = [".rst", ".md"]
@@ -152,4 +152,4 @@ rust_crates = {
 rust_doc_dir = "docs/crates"
 rust_rustdoc_fmt = "md"
 # Regenerate pages for inline modules, whose source lives in the parent file.
-rust_generate_mode = "always"
+rust_generate_mode = "skip" if globals()["tags"].has("sphinx_llm_markdown") else "always"
