@@ -381,7 +381,7 @@ mod test {
     #[test]
     fn example_round_trip() {
         // This example contains legacy MQT QMAP output.
-        // See the [current QMAP state-preparation documentation](https://mqt.readthedocs.io/projects/qmap/en/stable/na_state_prep.html#neutral-atom-logical-state-preparation).
+        // See the [current QMAP state-preparation documentation](https://mqt.readthedocs.io/projects/qmap/stable/na_state_prep.html#neutral-atom-logical-state-preparation).
         let input = include_str!("../../../rsc/test/example.na").trim();
 
         let parsed = parse(input).expect("Failed to parse!");

@@ -17,13 +17,6 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: read-release-drafter-categories
-        run: |
-          JSON_CONTENT=$(cat .github/workflow_inputs/release_drafter_categories.json | jq -c .)
-          echo "release_drafter_categories=$JSON_CONTENT" >> $GITHUB_OUTPUT
       - id: create-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -31,7 +24,7 @@ jobs:
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-contents: write # Needed to push the templating branch
           permission-pull-requests: write # Needed to open the templating pull request
-      - uses: munich-quantum-toolkit/templates@a0f93d5fad788ca615e2b36043846fe3f200b9be # v1.7.0
+      - uses: munich-quantum-toolkit/templates@3a9b8954c46c452538d901cd8a0a7b66da40771e # v1.8.0
         with:
           token: ${{ steps.create-token.outputs.token }}
           name: NAViz
@@ -42,4 +35,3 @@ jobs:
           synchronize-contribution-guide: false
           synchronize-gitignore: false
           synchronize-installation-guide: false
-          release-drafter-categories: ${{ steps.read-release-drafter-categories.outputs.release_drafter_categories }}

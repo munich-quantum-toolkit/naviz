@@ -7,6 +7,9 @@ requires = [
 
 [project]
 name = "mqt-naviz"
+version = "0.3.3.dev0"
+import-names = [ "mqt.naviz" ]
+import-namespaces = [ "mqt" ]
 description = "A Visualizer for Neutral Atom Quantum Computers"
 readme = "README.md"
 keywords = [ "compiler", "design-automation", "MQT", "neutral-atoms", "quantum-computing", "visualization" ]
@@ -34,7 +37,6 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Quantum Computing",
   "Typing :: Typed",
 ]
-dynamic = [ "version" ]
 
 [[project.authors]]
 name = "Nico Petzendorfer"
@@ -59,10 +61,11 @@ Discussions = "https://github.com/munich-quantum-toolkit/naviz/discussions"
 dev = [
   { include-group = "build" },
   { include-group = "test" },
-  "nox>=2025.11.12",
+  "mqt-nox~=1.0.2",
 ]
 test = [
   "pytest>=9.0.1",
+  "pytest-cov>=7.1",
 ]
 docs = [
   "furo>=2025.12.19",

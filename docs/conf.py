@@ -36,11 +36,15 @@ extensions = [
     "sphinxext.opengraph",
 ]
 
+# Run the Markdown build after HTML so it can reuse the generated Rust API files.
+llms_txt_build_parallel = False
+
 source_suffix = [".rst", ".md"]
 
 exclude_patterns = [
     "_build",
-    "**.ipynb_checkpoints",
+    ".ipynb_checkpoints",
+    "**/.ipynb_checkpoints",
     "**.jupyter_cache",
     "**jupyter_execute",
     "Thumbs.db",
@@ -55,11 +59,11 @@ intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),
     "numpy": ("https://numpy.org/doc/stable/", None),
     "qiskit": ("https://docs.quantum.ibm.com/api/qiskit", None),
-    "mqt": ("https://mqt.readthedocs.io/en/stable", None),
-    "core": ("https://mqt.readthedocs.io/projects/core/en/stable", None),
-    "ddsim": ("https://mqt.readthedocs.io/projects/ddsim/en/stable", None),
-    "qcec": ("https://mqt.readthedocs.io/projects/qcec/en/stable", None),
-    "syrec": ("https://mqt.readthedocs.io/projects/syrec/en/stable", None),
+    "mqt": ("https://mqt.readthedocs.io/stable", None),
+    "core": ("https://mqt.readthedocs.io/projects/core/stable", None),
+    "ddsim": ("https://mqt.readthedocs.io/projects/ddsim/stable", None),
+    "qcec": ("https://mqt.readthedocs.io/projects/qcec/stable", None),
+    "syrec": ("https://mqt.readthedocs.io/projects/syrec/stable", None),
 }
 
 myst_enable_extensions = [
@@ -147,3 +151,5 @@ rust_crates = {
 }
 rust_doc_dir = "docs/crates"
 rust_rustdoc_fmt = "md"
+# Regenerate pages for inline modules, whose source lives in the parent file.
+rust_generate_mode = "skip" if globals()["tags"].has("sphinx_llm_markdown") else "always"

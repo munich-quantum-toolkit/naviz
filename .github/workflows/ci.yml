@@ -1,0 +1,98 @@
+name: CI
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  merge_group:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  change-detection:
+    name: 🔍 Change
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-change-detection.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    with:
+      additional-docs-files: >-
+        ["Cargo.toml", "Cargo.lock", "{animator,renderer,repository,state,video}/**"]
+      additional-python-files: >-
+        ["Cargo.toml", "Cargo.lock", "{animator,import,parser,renderer,repository,state,video}/**",
+         ".github/workflows/{python-test,python-lint}.yml"]
+      additional-cd-files: >-
+        [".github/workflows/publish-crates.yaml", ".github/workflows/python-packaging.yml"]
+    permissions:
+      pull-requests: read
+
+  docs:
+    name: 📚 Docs
+    needs: change-detection
+    if: fromJSON(needs.change-detection.outputs.run-docs)
+    uses: munich-quantum-toolkit/workflows/.github/workflows/reusable-docs.yml@ffe0f2765a034310f50e3e17715e744daf9789b1 # v3.0.0
+    permissions:
+      actions: read # Shared publisher downloads docs artifacts
+      contents: read
+      pull-requests: read # Shared publisher verifies preview commits
+
+  python-tests:
+    name: 🐍 Test
+    needs: change-detection
+    if: fromJSON(needs.change-detection.outputs.run-python-tests)
+    uses: $/.github/workflows/python-test.yml
+    permissions:
+      contents: read
+
+  python-linter:
+    name: 🐍 Lint
+    needs: change-detection
+    if: fromJSON(needs.change-detection.outputs.run-python-linter)
+    uses: $/.github/workflows/python-lint.yml
+    permissions:
+      contents: read
+
+  packaging:
+    name: 🐍 Packaging
+    needs: change-detection
+    if: fromJSON(needs.change-detection.outputs.run-cd)
+    uses: $/.github/workflows/python-packaging.yml
+    permissions:
+      contents: read
+
+  # this job does nothing and is only used for branch protection
+  required-checks-pass:
+    name: 🚦 Check
+    if: always()
+    needs:
+      - change-detection
+      - docs
+      - python-tests
+      - python-linter
+      - packaging
+    runs-on: ubuntu-slim
+    steps:
+      - name: Decide whether the needed jobs succeeded or failed
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          allowed-skips: >-
+            ${{
+              !fromJSON(needs.change-detection.outputs.run-docs)
+              && 'docs,' || ''
+            }}
+            ${{
+              !fromJSON(needs.change-detection.outputs.run-python-tests)
+              && 'python-tests,' || ''
+            }}
+            ${{
+              !fromJSON(needs.change-detection.outputs.run-python-linter)
+              && 'python-linter,' || ''
+            }}
+            ${{
+              !fromJSON(needs.change-detection.outputs.run-cd)
+              && 'packaging,' || ''
+            }}
+          jobs: ${{ toJSON(needs) }}
