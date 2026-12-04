@@ -1,4 +1,4 @@
-name: Publish Crates
+name: Release 🚀
 on:
   workflow_dispatch:
     inputs:
