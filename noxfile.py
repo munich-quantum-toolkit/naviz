@@ -33,8 +33,7 @@ def lint(session: nox.Session) -> None:
 @nox.session(python=PYTHON_ALL_VERSIONS, reuse_venv=True, default=True)
 def tests(session: nox.Session) -> None:
     """Run the test suite."""
-    mqt.nox.utils.install(session, build_isolation=False, groups=["test"])
-    session.run("pytest", *session.posargs)
+    mqt.nox.tests(session, build_isolation=False)
 
 
 @nox.session(python="3.14", reuse_venv=True)
