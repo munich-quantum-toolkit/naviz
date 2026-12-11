@@ -9,16 +9,17 @@ through the animation. See {doc}`file_format` for the file formats.
 
 ### Visualize a circuit from MQT QMAP
 
-This four-atom circuit applies a CZ to atoms 0 and 1, rotates all four atoms
-about the Y axis, then applies a CZ to atoms 0 and 2. Open the
-{download}`program <../animator/examples/qmap/rotation.naviz>` and
-{download}`machine <../animator/examples/qmap/rotation.namachine>` to watch atom
-0 stay in the entanglement zone between the two CZ gates.
+Open the
+{download}`four-atom program <../animator/examples/qmap/rotation.naviz>` and its
+{download}`machine <../animator/examples/qmap/rotation.namachine>` in MQT NAViz.
+Atoms 0 and 1 move into the entanglement zone for the first CZ gate. Atom 0
+stays there while a global RY gate rotates all four atoms. Atom 2 then joins
+atom 0 for the second CZ gate.
 
-To compile the example with MQT QMAP, save the
-{download}`circuit <../animator/examples/qmap/rotation.qasm>` and
-{download}`architecture <../animator/examples/qmap/architecture.json>` in the
-same directory and run the following Python code there.
+To compile the program with MQT QMAP, download the
+{download}`OpenQASM circuit <../animator/examples/qmap/rotation.qasm>` and
+{download}`architecture <../animator/examples/qmap/architecture.json>` into one
+directory. Run the following Python code from that directory.
 
 ```python
 from pathlib import Path
