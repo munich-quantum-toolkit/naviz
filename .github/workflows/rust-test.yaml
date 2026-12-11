@@ -60,5 +60,4 @@ jobs:
         run: cargo test --color=always --all-features --target=${{ matrix.target }}
       # The GUI enables graphics backends that can mask missing ones in the video crate.
       - name: Test standalone video crate
-        if: matrix.target == 'aarch64-apple-darwin'
         run: cargo test --color=always -p naviz-video --target=${{ matrix.target }}
