@@ -2233,6 +2233,7 @@ version = "0.6.0"
 dependencies = [
  "fraction",
  "naviz-parser",
+ "naviz-repository",
  "naviz-state",
  "ordered-float",
  "regex",

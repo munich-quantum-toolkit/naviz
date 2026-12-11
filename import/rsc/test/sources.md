@@ -1,4 +1,9 @@
-# Test-Files
+# Legacy MQT QMAP importer fixtures
 
-- `example.na` contains legacy MQT QMAP output. See the
-  [current QMAP state-preparation documentation](https://mqt.readthedocs.io/projects/qmap/stable/na_state_prep.html#neutral-atom-logical-state-preparation).
+The parser and serializer round-trip [example.na](example.na). The importer
+converts the same file and compares the instructions with the manual conversion
+in [example.naviz](example.naviz).
+
+For native MQT QMAP output, see the
+[example circuit and generated files](../../../animator/examples/qmap) and the
+[generation instructions](../../../docs/usage.md#mqt-qmap-example).

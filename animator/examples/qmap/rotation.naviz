@@ -1,0 +1,57 @@
+atom (2.000, 11.000) atom0
+atom (5.000, 11.000) atom1
+atom (8.000, 11.000) atom2
+atom (11.000, 11.000) atom3
+@+ load [
+    atom0
+    atom1
+]
+@+ move [
+    (3.000, 12.000) atom0
+    (6.000, 12.000) atom1
+]
+@+ move [
+    (0.000, 21.000) atom0
+    (8.000, 21.000) atom1
+]
+@+ move [
+    (3.000, 26.000) atom0
+    (5.000, 26.000) atom1
+]
+@+ store [
+    atom0
+    atom1
+]
+@+ cz zone_cz0
+@+ load atom1
+@+ move (8.000, 21.000) atom1
+@+ move (6.000, 12.000) atom1
+@+ move (5.000, 11.000) atom1
+@+ store atom1
+@+ ry 0.50000 global
+@+ load atom2
+@+ move (9.000, 12.000) atom2
+@+ move (8.000, 21.000) atom2
+@+ move (5.000, 26.000) atom2
+@+ store atom2
+@+ cz zone_cz0
+@+ load [
+    atom0
+    atom2
+]
+@+ move [
+    (0.000, 21.000) atom0
+    (8.000, 21.000) atom2
+]
+@+ move [
+    (3.000, 12.000) atom0
+    (9.000, 12.000) atom2
+]
+@+ move [
+    (2.000, 11.000) atom0
+    (8.000, 11.000) atom2
+]
+@+ store [
+    atom0
+    atom2
+]
