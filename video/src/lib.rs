@@ -279,3 +279,12 @@ impl VideoExport {
             .expect("buffer was just successfully mapped")
     }
 }
+
+#[cfg(test)]
+mod test {
+    #[test]
+    fn video_export_has_a_rendering_backend() {
+        let backends = wgpu::Instance::enabled_backend_features();
+        assert!(backends.intersects(wgpu::Backends::PRIMARY | wgpu::Backends::SECONDARY));
+    }
+}
