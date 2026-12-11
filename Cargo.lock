@@ -2245,13 +2245,10 @@ version = "0.3.2"
 dependencies = [
  "futures",
  "naviz-animator",
- "naviz-import",
  "naviz-parser",
  "naviz-repository",
  "naviz-video",
  "pyo3",
- "serde",
- "serde-pyobject",
 ]
 
 [[package]]
@@ -2268,7 +2265,6 @@ dependencies = [
  "konst",
  "log",
  "naviz-animator",
- "naviz-import",
  "naviz-parser",
  "naviz-renderer",
  "naviz-repository",
@@ -2279,16 +2275,6 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "wgpu",
-]
-
-[[package]]
-name = "naviz-import"
-version = "0.3.0"
-dependencies = [
- "fraction",
- "naviz-parser",
- "serde",
- "winnow",
 ]
 
 [[package]]
@@ -3580,17 +3566,6 @@ checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
 dependencies = [
  "serde_core",
  "serde_derive",
-]
-
-[[package]]
-name = "serde-pyobject"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5614e792b7c36d3feeb45b8287ea2dc615f063896e59258d11ef5015c18bdf6a"
-dependencies = [
- "log",
- "pyo3",
- "serde",
 ]
 
 [[package]]

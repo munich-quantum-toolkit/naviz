@@ -17,10 +17,7 @@ name = "pynaviz"
 [dependencies]
 futures = "0.3.31"
 naviz-animator = {workspace = true}
-naviz-import = {workspace = true, features = ["serde"]}
 naviz-parser = {workspace = true}
 naviz-repository = {workspace = true}
 naviz-video = {workspace = true}
 pyo3 = { version = "0.30.0", features = ["abi3-py311", "experimental-inspect"]}
-serde = "1.0.217"
-serde-pyobject = "0.8.0"

@@ -1,0 +1,62 @@
+{
+  "name": "Four-atom array",
+  "operation_duration": {
+    "rydberg_gate": 1,
+    "single_qubit_gate": 1,
+    "atom_transfer": 1
+  },
+  "operation_fidelity": {
+    "rydberg_gate": 1,
+    "single_qubit_gate": 1,
+    "atom_transfer": 1
+  },
+  "qubit_spec": { "T": 1000000 },
+  "storage_zones": [
+    {
+      "slms": [
+        {
+          "id": 0,
+          "site_separation": [4, 4],
+          "r": 2,
+          "c": 4,
+          "location": [0, 0]
+        }
+      ]
+    }
+  ],
+  "entanglement_zones": [
+    {
+      "zone_id": 0,
+      "slms": [
+        {
+          "id": 1,
+          "site_separation": [14, 10],
+          "r": 1,
+          "c": 2,
+          "location": [2, 18]
+        },
+        {
+          "id": 2,
+          "site_separation": [14, 10],
+          "r": 1,
+          "c": 2,
+          "location": [4, 18]
+        }
+      ]
+    }
+  ],
+  "aods": [
+    {
+      "id": 0,
+      "site_separation": 2,
+      "r": 4,
+      "c": 4
+    }
+  ],
+  "rydberg_range": [
+    [
+      [0, 16],
+      [20, 20]
+    ]
+  ]
+}

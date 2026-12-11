@@ -1,6 +1,5 @@
 use std::str::Utf8Error;
 
-use naviz_import::ImportError;
 use naviz_parser::{
     byte_offset_to_line_column, config, input::concrete::ParseInstructionsError, ParseErrorInner,
 };
@@ -12,10 +11,7 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 #[derive(Debug)]
 pub enum Error {
     /// Error while opening a file.
-    /// For errors when importing, see [Error::Import].
     FileOpen(InputType),
-    /// Error while importing from another format.
-    Import(ImportError),
     /// Error when interacting with the repository.
     Repository(RepositoryError, ConfigFormat),
 }
@@ -77,7 +73,6 @@ impl Error {
             Self::FileOpen(InputType::Config(ConfigFormat::Machine, _)) => "Invalid machine definition",
             Self::FileOpen(InputType::Config(ConfigFormat::Style, _)) => "Invalid style definition",
             Self::FileOpen(InputType::Instruction(_)) => "Invalid instructions",
-            Self::Import(_) => "Failed to import",
             Self::Repository(RepositoryError::Search, ConfigFormat::Machine) => "Machine not found",
             Self::Repository(RepositoryError::Search, ConfigFormat::Style) => "Style not found",
             Self::Repository(RepositoryError::Open(_), ConfigFormat::Machine) => "Invalid machine in repository",
@@ -101,7 +96,6 @@ impl Error {
                 format_config_error(format, config_error)
             }
             Self::FileOpen(InputType::Instruction(input_error)) => format_input_error(input_error),
-            Self::Import(import_error) => format_import_error(import_error),
             Self::Repository(repo_error, config_format) => {
                 format_repository_error(repo_error, config_format)
             }
@@ -233,48 +227,6 @@ fn format_parse_error_context(error: &ParseErrorInner) -> String {
     } else {
         // If no context is available, provide more generic information
         "Syntax error encountered while parsing".to_string()
-    }
-}
-
-/// Format an import error with helpful context
-fn format_import_error(error: &ImportError) -> String {
-    match error {
-        ImportError::InvalidUtf8(utf8_error) => {
-            format!(
-                "The imported file contains invalid UTF-8 encoding.\n\n\
-                Error details: {utf8_error}\n\n\
-                Please ensure the file is saved with proper UTF-8 encoding."
-            )
-        }
-        ImportError::MqtNqParse(parse_error) => {
-            format!(
-                "Failed to parse the MQT-NA format file.\n\n\
-                Parsing error: {}\n\n\
-                This typically means:\n\
-                • Invalid MQT-NA syntax or format\n\
-                • Unrecognized quantum operation names\n\
-                • Malformed operation parameters or arguments\n\
-                • Missing or incorrect punctuation (semicolons, parentheses)\n\
-                • Invalid qubit register declarations\n\n\
-                Please verify that:\n\
-                • The file follows the MQT-NA format specification\n\
-                • All quantum operations are properly formatted\n\
-                • Register declarations are valid",
-                format_parse_error_context(parse_error)
-            )
-        }
-        ImportError::MqtNqConvert(convert_error) => {
-            format!(
-                "Failed to convert MQT-NA operations.\n\n\
-                Conversion error: {convert_error:?}\n\n\
-                The file was parsed successfully, but some operations could not be converted.\n\
-                This may indicate:\n\
-                • Unsupported gate types or operations\n\
-                • Invalid operation parameters or qubit indices\n\
-                • Incompatible quantum circuit structure\n\
-                • Operations not supported by the target format"
-            )
-        }
     }
 }
 
