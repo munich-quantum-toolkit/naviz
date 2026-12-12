@@ -10,8 +10,7 @@ use naviz_parser::{
 use naviz_repository::{config_from_bytes, Repository};
 
 #[test]
-fn zoned_circuit_gate_targets() {
-    // MQT QMAP producer revision: 086705d7d056551572a8ed524f5d0922672bbf99.
+fn zoned_circuit_placement_and_gate_targets() {
     let tokens = lexer::lex(include_str!("../examples/qmap/rotation.naviz")).unwrap();
     let instructions = Instructions::new(parser::parse(&tokens).unwrap()).unwrap();
     let machine: MachineConfig =
@@ -26,10 +25,16 @@ fn zoned_circuit_gate_targets() {
         .unwrap()
         .unwrap();
     let animator = Animator::new(machine.clone(), style.clone(), instructions.clone());
+    let mut atoms = animator.state(0.0.into()).atoms;
+    atoms.sort_by(|a, b| a.position.0.total_cmp(&b.position.0));
+    let labels: Vec<_> = atoms.iter().map(|atom| atom.label.as_str()).collect();
+    assert_eq!(labels, ["0", "2", "1", "3"]);
+
     let resting_radius = style.atom.radius.to_f32().unwrap();
     let mut expected = [
         ("CZ", &["0", "1"][..]),
         ("RY", &["0", "1", "2", "3"][..]),
+        ("RZ", &["2"][..]),
         ("CZ", &["0", "2"][..]),
     ]
     .into_iter();

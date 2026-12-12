@@ -16,3 +16,7 @@ mod menu;
 mod progress_bar;
 mod util;
 pub use app::App;
+
+#[cfg(test)]
+#[path = "../tests/unit/mod.rs"]
+mod tests;

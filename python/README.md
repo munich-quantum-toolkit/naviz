@@ -37,8 +37,13 @@ from mqt.naviz import Repository, export_video
 program = Path("rotation.naviz").read_text(encoding="utf-8")
 machine = Path("rotation.namachine").read_text(encoding="utf-8")
 style = Repository.styles().get("tum")
+assert style is not None
 export_video(program, "rotation.mp4", (1920, 1080), 60, machine, style)
 ```
+
+MQT NAViz 0.4 reads native `.naviz` programs. Remove calls to
+`default_import_settings` and omit `import_options` when calling `export_video`.
+Use MQT NAViz 0.3.2 to replay an existing `.na` mapping.
 
 ## License
 

@@ -4,10 +4,7 @@
 use std::path::PathBuf;
 use std::{
     path::Path,
-    sync::{
-        mpsc::{channel, Receiver, Sender},
-        Arc,
-    },
+    sync::mpsc::{channel, Receiver, Sender},
 };
 
 use egui::{Align, Align2, Button, Grid, Id, Layout, ScrollArea, Window};
@@ -39,22 +36,19 @@ pub struct MenuBar {
 /// An event which can be triggered by asynchronous actions like the user choosing a file
 enum MenuEvent {
     /// A file of the specified [FileType] with the specified content was opened
-    FileOpen(FileType, Arc<[u8]>),
+    FileOpen(FileType, Vec<u8>),
     /// The machine at the specified `path` should be imported
     #[cfg(not(target_arch = "wasm32"))]
     ImportMachine(PathBuf),
     /// The style at the specified `path` should be imported
     #[cfg(not(target_arch = "wasm32"))]
     ImportStyle(PathBuf),
-    /// A file was dropped or pasted and its type should be detected by its `name`'s extension
-    #[cfg(target_arch = "wasm32")]
-    DroppedFile(String, Arc<[u8]>),
 }
 
 impl MenuEvent {
     /// Creates a [MenuEvent::FileOpen] for [MenuBar::choose_file]
     async fn file_open(file_type: FileType, handle: FileHandle) -> Self {
-        Self::FileOpen(file_type, handle.read().await.into())
+        Self::FileOpen(file_type, handle.read().await)
     }
 
     /// Creates a [MenuEvent::ImportMachine] or [MenuEvent::ImportStyle] for [MenuBar::choose_file]
@@ -78,38 +72,22 @@ impl MenuBar {
         }
     }
 
-    /// Loads a file while deducing its type by its extension.
-    fn load_file_by_extension(name: &str, contents: &[u8], state: &mut AppState) -> Result<()> {
-        // Extract extension
-        if let Some(extension) = Path::new(name).extension() {
-            let extension = &*extension.to_string_lossy();
-            for file_type in [FileType::Instructions, FileType::Machine, FileType::Style] {
-                if file_type.extensions().contains(&extension) {
-                    return state.open_by_type(file_type, contents);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Handles any files dropped onto the application.
-    /// Will use [Self::load_file_by_extension] to load the file.
+    /// Identify files before reading them, including asynchronous browser drops.
     fn handle_file_drop(
         &mut self,
         ctx: &egui::Context,
+        errors: &mut Errors,
         #[cfg(not(target_arch = "wasm32"))] state: &mut AppState,
         #[cfg(target_arch = "wasm32")] future_helper: &FutureHelper,
-    ) -> Result<()> {
+    ) {
         for file in ctx.input_mut(|input| std::mem::take(&mut input.raw.dropped_files)) {
-            let name = file
-                .path()
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let Some(file_type) = FileType::from_path(file.path()).pipe(errors, || None) else {
+                continue;
+            };
 
             #[cfg(not(target_arch = "wasm32"))]
             match file.bytes() {
-                Ok(contents) => Self::load_file_by_extension(&name, &contents, state)?,
+                Ok(contents) => state.open_by_type(file_type, &contents).pipe_void(errors),
                 Err(err) => log::error!("Failed to read dropped file: {err}"),
             }
 
@@ -119,21 +97,16 @@ impl MenuBar {
                 future_helper.execute(async move {
                     match file.bytes_async().await {
                         Ok(contents) => {
-                            let _ = sender.send(MenuEvent::DroppedFile(name, contents.into()));
+                            let _ = sender.send(MenuEvent::FileOpen(file_type, contents));
                         }
                         Err(err) => log::error!("Failed to read dropped file: {err}"),
                     }
                 });
             }
         }
-        Ok(())
     }
 
-    /// Handles any pastes into the application.
-    /// Will try to check if a file was pasted,
-    /// and use [Self::load_file_by_extension] to load the file.
-    /// If text was pasted,
-    /// will load that text as instructions.
+    /// Open pasted file paths on desktop and treat other text as instructions.
     fn handle_clipboard(ctx: &egui::Context, state: &mut AppState, errors: &mut Errors) {
         if ctx.egui_wants_keyboard_input() {
             // some widgets is listening for keyboard input,
@@ -146,20 +119,17 @@ impl MenuBar {
         ctx.input_mut(|i| {
             i.events.retain_mut(|e| {
                 if let egui::Event::Paste(text) = e {
-                    // egui does not allow listening for file-paste-events directly:
-                    // https://github.com/emilk/egui/issues/1167
-                    // Instead, check if the pasted text is a file-path that exists.
-                    // Don't do this on web, as web will not receive file-pastes this way.
-                    if !WEB && Path::new(text).is_file() {
-                        // A file exists at that path
-                        #[allow(clippy::needless_borrows_for_generic_args)] // borrow is needed
-                        if let Ok(contents) = std::fs::read(&text) {
-                            Self::load_file_by_extension(text, &contents, state).pipe_void(errors);
-                        } else {
-                            log::error!("Failed to read file");
+                    let path = Path::new(text);
+                    if !WEB && path.is_file() {
+                        if let Some(file_type) = FileType::from_path(path).pipe(errors, || None) {
+                            match std::fs::read(path) {
+                                Ok(contents) => {
+                                    state.open_by_type(file_type, &contents).pipe_void(errors)
+                                }
+                                Err(err) => log::error!("Failed to read pasted file: {err}"),
+                            }
                         }
                     } else {
-                        // Pasted text-content directly
                         state.open(text.as_bytes()).pipe_void(errors);
                     }
                     false // event was handled => drop
@@ -179,10 +149,6 @@ impl MenuBar {
                 MenuEvent::ImportMachine(path) => state.import_machine(&path),
                 #[cfg(not(target_arch = "wasm32"))]
                 MenuEvent::ImportStyle(path) => state.import_style(&path),
-                #[cfg(target_arch = "wasm32")]
-                MenuEvent::DroppedFile(name, contents) => {
-                    Self::load_file_by_extension(&name, &contents, state)
-                }
             }
             .pipe_void(errors);
         }
@@ -205,12 +171,12 @@ impl MenuBar {
 
         self.handle_file_drop(
             ctx,
+            errors,
             #[cfg(not(target_arch = "wasm32"))]
             state,
             #[cfg(target_arch = "wasm32")]
             future_helper,
-        )
-        .pipe_void(errors);
+        );
 
         Self::handle_clipboard(ctx, state, errors);
 

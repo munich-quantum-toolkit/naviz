@@ -1072,7 +1072,7 @@ wheels = [
 
 [[package]]
 name = "mqt-naviz"
-version = "0.3.3.dev0"
+version = "0.4.0.dev0"
 source = { editable = "." }
 
 [package.dev-dependencies]

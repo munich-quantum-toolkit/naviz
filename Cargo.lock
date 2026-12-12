@@ -2241,7 +2241,7 @@ dependencies = [
 
 [[package]]
 name = "naviz-bindings"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "futures",
  "naviz-animator",
@@ -2253,7 +2253,7 @@ dependencies = [
 
 [[package]]
 name = "naviz-gui"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "constcat",
  "eframe",
@@ -2317,7 +2317,7 @@ version = "0.7.0"
 
 [[package]]
 name = "naviz-video"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "naviz-animator",
  "naviz-renderer",

@@ -12,6 +12,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub enum Error {
     /// Error while opening a file.
     FileOpen(InputType),
+    /// A legacy MQT QMAP program was dropped or pasted.
+    LegacyInstructions,
     /// Error when interacting with the repository.
     Repository(RepositoryError, ConfigFormat),
 }
@@ -70,6 +72,7 @@ impl Error {
     #[rustfmt::skip]
     pub fn title(&self) -> &'static str {
         match self {
+            Self::LegacyInstructions => "Unsupported .na file",
             Self::FileOpen(InputType::Config(ConfigFormat::Machine, _)) => "Invalid machine definition",
             Self::FileOpen(InputType::Config(ConfigFormat::Style, _)) => "Invalid style definition",
             Self::FileOpen(InputType::Instruction(_)) => "Invalid instructions",
@@ -92,6 +95,12 @@ impl Error {
     /// Contains details and location information when available.
     pub fn body(&self) -> String {
         match self {
+            Self::LegacyInstructions => {
+                "Use File → Import in MQT NAViz 0.3.2 to replay this mapping. \
+                For a new mapping, compile the circuit with the MQT QMAP zoned compiler \
+                and open the .naviz program and its matching .namachine file."
+                    .into()
+            }
             Self::FileOpen(InputType::Config(format, config_error)) => {
                 format_config_error(format, config_error)
             }
