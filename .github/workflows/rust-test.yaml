@@ -58,3 +58,5 @@ jobs:
           build-warnings: warn # Don't fail on warnings
       - name: Run Rust Tests
         run: cargo test --color=always --all-features --target=${{ matrix.target }}
+      - name: Check standalone video crate
+        run: cargo check --color=always -p naviz-video --target=${{ matrix.target }}

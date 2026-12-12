@@ -29,7 +29,6 @@ git-version = "0.3.9"
 konst = "0.4.0"
 log = "0.4"
 naviz-animator = {workspace = true}
-naviz-import = {workspace = true}
 naviz-parser = {workspace = true}
 naviz-renderer = {workspace = true}
 naviz-repository = {workspace = true}

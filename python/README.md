@@ -25,34 +25,19 @@ the difference between the build commands, see
 
 ## Usage
 
-The Python library currently only exports a simple functionality to export a
-visualization as a video. An example can be seen below:
+With FFmpeg on your path, export a program and its matching machine as an MP4.
+You can download both files from the
+[MQT QMAP example](https://mqt.readthedocs.io/projects/naviz/en/stable/usage.html#visualize-a-circuit-from-mqt-qmap).
 
 ```python
-from mqt.naviz import *
+from pathlib import Path
 
-# Get machine and style from repository
-machine = Repository.machines().get("example")
+from mqt.naviz import Repository, export_video
+
+program = Path("rotation.naviz").read_text(encoding="utf-8")
+machine = Path("rotation.namachine").read_text(encoding="utf-8")
 style = Repository.styles().get("tum")
-
-# Alternatively, you can also use manual configurations
-machine = "<...>"
-style = "<...>"
-
-# Render NAViz instructions to `out.mp4` at 1080p60
-export_video("<NAViz instructions>", "out.mp4", (1920, 1080), 60, machine, style)
-
-# Render MQT NA instructions to `out.mp4` at 1080p60 with the default import options
-# Alternatively, substitute the call to `default_import_settings` with your custom import settings
-export_video(
-    "<MQT NA instructions>",
-    "out.mp4",
-    (1920, 1080),
-    60,
-    machine,
-    style,
-    default_import_settings("MqtNa"),
-)
+export_video(program, "rotation.mp4", (1920, 1080), 60, machine, style)
 ```
 
 ## License

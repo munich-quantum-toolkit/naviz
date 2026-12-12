@@ -22,7 +22,7 @@ jobs:
       additional-docs-files: >-
         ["Cargo.toml", "Cargo.lock", "{animator,renderer,repository,state,video}/**"]
       additional-python-files: >-
-        ["Cargo.toml", "Cargo.lock", "{animator,import,parser,renderer,repository,state,video}/**",
+        ["Cargo.toml", "Cargo.lock", "{animator,parser,renderer,repository,state,video}/**",
          ".github/workflows/{python-test,python-lint}.yml"]
       additional-cd-files: >-
         [".github/workflows/publish-crates.yaml", ".github/workflows/python-packaging.yml"]

@@ -2,46 +2,49 @@
 
 ## Standalone Application
 
-NAViz allows opening `.naviz` instruction files or importing instructions from
-external formats such as `mqt na` under the `File` menu. Alternatively, files
-can simply be dropped onto or pasted into the application. For more information
-on the supported file formats, see {doc}`file_format`.
+Choose **File → Open** to open a `.naviz` program. Choose **Machines → Open** to
+load its `.namachine` file. Select a style from **Styles** and press play. You
+can also drop files onto the application and use the progress bar to move
+through the animation. See {doc}`file_format` for the file formats.
 
-The machine and style can be selected from the `Machine` and `Style` menus
-respectively. These menus allow selecting a config from the loaded configs as
-well as opening or importing a new config.
+### Visualize a circuit from MQT QMAP
 
-When the animation plays, the progress bar at the bottom of the window can be
-used to seek through the visualization.
+Open the
+{download}`four-atom program <../animator/examples/qmap/rotation.naviz>` and its
+{download}`machine <../animator/examples/qmap/rotation.namachine>` in MQT NAViz.
+Atoms 0 and 1 move into the entanglement zone for the first CZ gate. Atom 0
+stays there while a global RY gate rotates all four atoms. Atom 2 then joins
+atom 0 for the second CZ gate.
+
+To compile the program with MQT QMAP, download the
+{download}`OpenQASM circuit <../animator/examples/qmap/rotation.qasm>` and
+{download}`architecture <../animator/examples/qmap/architecture.json>` into one
+directory. Run the following Python code from that directory.
+
+```python
+from pathlib import Path
+
+from mqt.core import load
+from mqt.qmap.na.zoned import RoutingAwareCompiler, ZonedNeutralAtomArchitecture
+
+architecture = ZonedNeutralAtomArchitecture.from_json_file("architecture.json")
+program = RoutingAwareCompiler(architecture).compile(load("rotation.qasm"))
+
+Path("rotation.naviz").write_text(program, encoding="utf-8")
+architecture.to_namachine_file("rotation.namachine")
+```
 
 ## Python Package
 
-The Python library currently only has a simple functionality to export a
-visualization as a video. An example can be seen below:
+With FFmpeg on your path, use `export_video` to save the animation as an MP4.
 
 ```python
-from mqt.naviz import *
+from pathlib import Path
 
-# Get machine and style from repository
-machine = Repository.machines().get("example")
+from mqt.naviz import Repository, export_video
+
+program = Path("rotation.naviz").read_text(encoding="utf-8")
+machine = Path("rotation.namachine").read_text(encoding="utf-8")
 style = Repository.styles().get("tum")
-
-# Alternatively, you can also use manual configurations
-machine = "<...>"
-style = "<...>"
-
-# Render `naviz` instructions to `out.mp4` at 1080p60
-export_video("<naviz instructions>", "out.mp4", (1920, 1080), 60, machine, style)
-
-# Render `mqt na` instructions to `out.mp4` at 1080p60 with the default import options
-# Alternatively, substitute the call to `default_import_settings` with your custom import settings
-export_video(
-    "<mqt na instructions>",
-    "out.mp4",
-    (1920, 1080),
-    60,
-    machine,
-    style,
-    default_import_settings("MqtNa"),
-)
+export_video(program, "rotation.mp4", (1920, 1080), 60, machine, style)
 ```
