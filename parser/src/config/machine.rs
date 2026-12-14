@@ -391,4 +391,17 @@ mod test {
         let machine = parse_machine(&input).unwrap();
         assert_eq!(machine.movement.max_speed, 12.into());
     }
+
+    #[test]
+    fn playback_range_applies_to_speed_but_not_calibration() {
+        let decimal = "0.00012345678901234567";
+        let input = format!("{EXAMPLE}\noperation_duration {{ rydberg_gate: {decimal} }}");
+        let machine = parse_machine(&input).unwrap();
+        assert_eq!(machine, parse_machine(EXAMPLE).unwrap());
+
+        let input = EXAMPLE.replace("max_speed: 23", &format!("max_speed: {decimal}"));
+        let error = parse_machine(&input).unwrap_err();
+        assert_eq!(error.kind().to_string(), "number exceeds playback range");
+        assert!(error.path().contains(&"max_speed"));
+    }
 }

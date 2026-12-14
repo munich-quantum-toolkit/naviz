@@ -26,6 +26,14 @@ In Python, pass the contents of the native program to `export_video` as
 In Rust, remove the `naviz-import` dependency. Pass native program bytes as
 `Some(bytes)` in `InitOptions::input` in place of `Some((None, bytes))`.
 
+### Rust configuration parser
+
+The Rust parser keeps named decimal properties that exceed the playback range as
+`DecimalLiteral`. Block names in `generic::ConfigItem::Map` are now optional
+because an `array_pair` can omit its ID. If you match the `parser::ConfigItem`
+or `generic::ConfigItem` enums directly, handle the new decimal variant. When
+reading a map, handle `None` for an unnamed block.
+
 <!-- Version links -->
 
 [unreleased]: https://github.com/munich-quantum-toolkit/naviz/compare/v0.3.2...HEAD

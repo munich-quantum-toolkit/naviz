@@ -31,11 +31,12 @@ pub struct Maps {
     pub set: Vec<(Vec<Value>, Value)>,
 }
 
-/// A [ConfigItem] representing either a [Value][ConfigItem::Value], a [Struct][ConfigItem::Struct],
-/// or a [Map][ConfigItem::Map]
+/// A configuration value or block.
 pub enum ConfigItem {
     /// A singular value
     Value(Value),
+    /// A decimal property outside the playback number range.
+    DecimalLiteral(String),
     /// A struct
     Struct(Config),
     /// A map from value to struct
@@ -90,6 +91,9 @@ impl Config {
                     None
                 }
             },
+            parser::ConfigItem::DecimalLiteral(key, text) => {
+                target.insert(key, ConfigItem::DecimalLiteral(text))
+            }
             parser::ConfigItem::Block(key, value) => {
                 Self::insert_block(target, key, None, value.into())
             }
@@ -202,6 +206,9 @@ impl TryFrom<ConfigItem> for Fraction {
     fn try_from(value: ConfigItem) -> Result<Self, Self::Error> {
         match value {
             ConfigItem::Value(Value::Number(n)) => Ok(n),
+            ConfigItem::DecimalLiteral(_) => {
+                Err(ErrorKind::Invalid("number exceeds playback range").into())
+            }
             _ => Err(ErrorKind::WrongType("number").into()),
         }
     }

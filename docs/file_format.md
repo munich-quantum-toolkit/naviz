@@ -132,7 +132,8 @@ tells the compiler which input gates it may use. A declaration may contain
 `cz: true`, `global: {ry}`, or `local: {rz}`. Omitted entries in a declaration
 allow no gates of that kind. Optional `aod`, `operation_duration`,
 `operation_fidelity`, and `qubit_spec` blocks record hardware properties.
-Playback uses `movement`, `time`, and `distance` independently.
+Playback uses `movement`, `time`, and `distance`. Compiler calibration values
+can have more decimal places than playback settings.
 
 ## Visual Configuration
 
