@@ -1,42 +1,45 @@
 name: "Four-atom array"
-movement {
-    max_speed: 30
+storage {
+    array 0 { origin: (0, 0) rows: 1 columns: 4 spacing: (12, 12) }
 }
-time {
-    load: 1
-    store: 1
-    ry: 1
-    rz: 1
-    cz: 1
-    unit: "us"
-}
-distance {
-    interaction: 10
-    unit: "um"
+array_pair 0 {
+    array 1 { origin: (14, 36) rows: 1 columns: 1 spacing: (24, 12) }
+    array 2 { origin: (22, 36) rows: 1 columns: 1 spacing: (24, 12) }
 }
 zone zone_cz0 {
+    role: cz
     from: (8, 30)
     to: (28, 42)
 }
-zone global {
-    from: (0, 0)
-    to: (48, 48)
+native_gates {
+    global: {ry}
+    local: {rz}
+    cz: true
 }
-trap trap0_0_0 {
-    position: (0, 0)
+aod 0 { rows: 4 columns: 4 site_separation: 2 }
+operation_duration {
+    rydberg_gate: 1.0
+    single_qubit_gate: 1.0
+    atom_transfer: 1.0
 }
-trap trap0_0_1 {
-    position: (12, 0)
+operation_fidelity {
+    rydberg_gate: 1.0
+    single_qubit_gate: 1.0
+    atom_transfer: 1.0
 }
-trap trap0_0_2 {
-    position: (24, 0)
+qubit_spec { T: 1000000.0 }
+movement {
+    max_speed: 30.0
 }
-trap trap0_0_3 {
-    position: (36, 0)
+time {
+    load: 1.0
+    store: 1.0
+    ry: 1.0
+    rz: 1.0
+    cz: 1.0
+    unit: "us"
 }
-trap trap1_0_0 {
-    position: (14, 36)
-}
-trap trap2_0_0 {
-    position: (22, 36)
+distance {
+    interaction: 10.0
+    unit: "um"
 }

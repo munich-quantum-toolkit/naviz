@@ -4,7 +4,7 @@
 #
 # [tool.uv.sources.mqt-qmap]
 # git = "https://github.com/munich-quantum-toolkit/qmap.git"
-# rev = "6106f28c7454b49c23322bc0a08e7cb040573b00"
+# rev = "a172399b6ff1e5e65db01d59b8e81248956d005f"
 # ///
 
 """Compile the four-atom example with MQT QMAP."""
