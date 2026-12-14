@@ -38,6 +38,12 @@ pub enum VideoProgress {
     Done(ExitStatus),
 }
 
+const _: () = assert!(
+    Instance::enabled_backend_features()
+        .intersects(wgpu::Backends::PRIMARY.union(wgpu::Backends::SECONDARY)),
+    "Video export requires a wgpu graphics backend for this target"
+);
+
 /// Creates a headless rendering [Device] and [Queue]
 async fn create_device() -> (Device, Queue) {
     let instance = Instance::new(InstanceDescriptor::new_without_display_handle());

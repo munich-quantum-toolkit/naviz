@@ -3,7 +3,6 @@
 
 use std::{ops::Deref, sync::Arc};
 
-use naviz_import::ImportOptions;
 use serde::{Deserialize, Serialize};
 
 /// Something that is either specified by an `id` from the [Repository]
@@ -58,9 +57,8 @@ pub struct InitOptions<'a> {
     pub machine: Option<IdOrManualInit<'a>>,
     /// The style to load
     pub style: Option<IdOrManualInit<'a>>,
-    /// The visualization input to load.
-    /// Pass [Some] [ImportOptions] if the content needs to be imported.
-    pub input: Option<(Option<ImportOptions>, &'a [u8])>,
+    /// Native MQT NAViz instructions to load.
+    pub input: Option<&'a [u8]>,
 }
 
 impl InitOptions<'_> {

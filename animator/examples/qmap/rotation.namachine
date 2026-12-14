@@ -1,0 +1,42 @@
+name: "Four-atom array"
+movement {
+    max_speed: 30
+}
+time {
+    load: 1
+    store: 1
+    ry: 1
+    rz: 1
+    cz: 1
+    unit: "us"
+}
+distance {
+    interaction: 10
+    unit: "um"
+}
+zone zone_cz0 {
+    from: (8, 30)
+    to: (28, 42)
+}
+zone global {
+    from: (0, 0)
+    to: (48, 48)
+}
+trap trap0_0_0 {
+    position: (0, 0)
+}
+trap trap0_0_1 {
+    position: (12, 0)
+}
+trap trap0_0_2 {
+    position: (24, 0)
+}
+trap trap0_0_3 {
+    position: (36, 0)
+}
+trap trap1_0_0 {
+    position: (14, 36)
+}
+trap trap2_0_0 {
+    position: (22, 36)
+}

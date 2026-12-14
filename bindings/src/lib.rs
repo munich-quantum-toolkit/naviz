@@ -16,18 +16,12 @@ create_exception!(
 /// The MQT NAViz Python bindings.
 #[pymodule]
 pub mod pynaviz {
-    use std::{collections::HashMap, path::Path};
+    use std::path::Path;
 
     use naviz_animator::animator::Animator;
-    use naviz_import::{ImportFormat, ImportOptions};
     use naviz_parser::config::{machine::MachineConfig, visual::VisualConfig};
     use naviz_video::{VideoExport, VideoProgress};
-    use pyo3::{
-        exceptions::{PyIOError, PyValueError},
-        prelude::*,
-        types::{PyDict, PyString},
-    };
-    use serde_pyobject::{from_pyobject, to_pyobject};
+    use pyo3::{exceptions::PyIOError, prelude::*};
 
     use super::{ParseError, VideoExportError};
 
@@ -81,9 +75,7 @@ pub mod pynaviz {
     ///
     /// The video is exported at the specified ``resolution`` with the specified framerate (``fps``).
     /// It uses the ``machine`` and ``style`` configs (use the ``Repository`` to get configs by identifier).
-    /// When ``import_options`` are specified, the ``input`` is imported from the specified format.
     #[pyfunction]
-    #[pyo3(signature = (input_data, output, resolution, fps, machine, style, import_options=None))]
     pub fn export_video(
         input_data: &str,
         output: &str,
@@ -91,24 +83,13 @@ pub mod pynaviz {
         fps: u32,
         machine: &str,
         style: &str,
-        import_options: Option<Bound<PyDict>>,
     ) -> PyResult<()> {
-        let input_data = if let Some(import_options) = import_options {
-            // Import the input
-            let import_options: ImportOptions = from_pyobject(import_options)
-                .map_err(|e| PyValueError::new_err(format!("Invalid input options: {e}")))?;
-            import_options
-                .import(input_data.as_bytes())
-                .map_err(|e| ParseError::new_err(format!("Failed to import input: {e:?}")))?
-        } else {
-            // Load the input
-            let input_data = naviz_parser::input::lexer::lex(input_data)
-                .map_err(|_| ParseError::new_err("Failed to lex input"))?;
-            let input_data = naviz_parser::input::parser::parse(&input_data)
-                .map_err(|_| ParseError::new_err("Failed to parse input"))?;
-            naviz_parser::input::concrete::Instructions::new(input_data)
-                .map_err(|_| ParseError::new_err("Failed to convert input to instructions"))?
-        };
+        let input_data = naviz_parser::input::lexer::lex(input_data)
+            .map_err(|_| ParseError::new_err("Failed to lex input"))?;
+        let input_data = naviz_parser::input::parser::parse(&input_data)
+            .map_err(|_| ParseError::new_err("Failed to parse input"))?;
+        let input_data = naviz_parser::input::concrete::Instructions::new(input_data)
+            .map_err(|_| ParseError::new_err("Failed to convert input to instructions"))?;
 
         // Machine config
         let machine = naviz_parser::config::lexer::lex(machine)
@@ -162,17 +143,5 @@ pub mod pynaviz {
         Err(VideoExportError::new_err(
             "video export crashed during export",
         ))
-    }
-
-    /// Get the default import settings for the specified ``import_format``.
-    #[pyfunction]
-    pub fn default_import_settings(
-        py: Python<'_>,
-        input_format: Bound<PyString>,
-    ) -> PyResult<HashMap<String, Py<PyAny>>> {
-        let input_format: ImportFormat = from_pyobject(input_format)?;
-        let default_options: ImportOptions = input_format.into();
-        let default_options = to_pyobject(py, &default_options)?;
-        default_options.extract::<HashMap<String, Py<PyAny>>>()
     }
 }

@@ -44,17 +44,27 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Setup Python Toolchain
-        # Setup a compatible python-toolchain for the python-bindings
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version-file: "pyproject.toml"
-      - name: Setup Rust Toolchain
+          activate-environment: true
+      - name: Set up Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
           components: clippy
           target: ${{ matrix.target }}
           cache-key: ${{ env.CACHE_KEY }}-${{ matrix.target}}
           build-warnings: warn # Don't fail on warnings
-      - name: Run Rust Tests
+      - name: Verify the MQT QMAP example
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        working-directory: animator/examples/qmap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libz3-dev
+          rm rotation.naviz rotation.namachine
+          uv run generate.py
+          git diff --exit-code -- rotation.naviz rotation.namachine
+      - name: Run Rust tests
         run: cargo test --color=always --all-features --target=${{ matrix.target }}
+      - name: Check standalone video crate
+        run: cargo check --color=always -p naviz-video --target=${{ matrix.target }}
