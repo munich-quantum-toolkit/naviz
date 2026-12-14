@@ -9,7 +9,6 @@ use std::{
 
 use eframe::egui_wgpu::CallbackTrait;
 use log::error;
-use naviz_import::{ImportError, ImportOptions};
 use naviz_parser::config::{machine::MachineConfig, visual::VisualConfig};
 use naviz_renderer::renderer::Renderer;
 use naviz_repository::Repository;
@@ -256,12 +255,8 @@ impl AppState {
     fn new_with_init(init_options: InitOptions<'_>, errors: &mut Errors) -> Self {
         let mut app = Self::new(errors);
 
-        if let Some((import_options, data)) = init_options.input {
-            match import_options {
-                Some(import_options) => app.import(import_options, data).map_err(Error::Import),
-                None => app.open(data),
-            }
-            .pipe_void(errors)
+        if let Some(data) = init_options.input {
+            app.open(data).pipe_void(errors);
         }
 
         if let Some(machine) = init_options.machine {
@@ -297,18 +292,6 @@ impl AppState {
             // Nothing previously persisted
             Self::new_with_init(init_options, errors)
         }
-    }
-
-    /// Import the instructions from `data` using the specified [ImportOptions]
-    pub fn import(
-        &mut self,
-        import_options: ImportOptions,
-        data: &[u8],
-    ) -> Result<(), ImportError> {
-        let instructions = import_options.import(data)?;
-        self.animator_adapter.set_instructions(instructions);
-        self.update_machines(); // update compatible machines
-        Ok(())
     }
 
     /// Open the naviz-instructions from `data`

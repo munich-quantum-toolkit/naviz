@@ -15,3 +15,6 @@ naviz-parser = {workspace = true}
 naviz-state = {workspace = true}
 ordered-float = "5.0.0"
 regex = "1.11.0"
+
+[dev-dependencies]
+naviz-repository = {workspace = true}
