@@ -28,11 +28,17 @@ In Rust, remove the `naviz-import` dependency. Pass native program bytes as
 
 ### Rust configuration parser
 
-The Rust parser keeps named decimal properties that exceed the playback range as
-`DecimalLiteral`. Block names in `generic::ConfigItem::Map` are now optional
-because an `array_pair` can omit its ID. If you match the `parser::ConfigItem`
-or `generic::ConfigItem` enums directly, handle the new decimal variant. When
-reading a map, handle `None` for an unnamed block.
+`naviz-parser` now reads trap array pairs and preserves compiler calibration
+values that exceed the playback range. These changes affect Rust code that
+inspects individual configuration items.
+
+- A machine file can declare a pair as `array_pair 0 { ... }` or omit its ID
+  with `array_pair { ... }`. When reading `generic::ConfigItem::Map`, match
+  `Some(id)` for a named block and `None` for an unnamed block.
+- A value such as `rydberg_gate: 0.00012345678901234567` needs more precision
+  than playback supports. The parser keeps the original decimal text. If you
+  match `parser::ConfigItem` or `generic::ConfigItem` exhaustively, add a
+  `DecimalLiteral` arm for these values.
 
 <!-- Version links -->
 

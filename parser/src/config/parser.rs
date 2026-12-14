@@ -15,12 +15,12 @@ pub use common::parser::*;
 pub enum ConfigItem {
     // `key`, `value`
     Property(Value, Value),
-    /// A named decimal property outside the playback number range.
-    DecimalLiteral(String, String),
     // `identifier`, `content`
     Block(String, Config),
     // `identifier`, `name`, `content`
     NamedBlock(String, Value, Config),
+    /// A named decimal property outside the playback number range.
+    DecimalLiteral(String, String),
 }
 
 /// A [Config] is all [ConfigItem]s of a parsed config.
@@ -51,7 +51,10 @@ pub fn config_item<S: TryIntoValue + Clone + Debug + PartialEq>(
     alt((property, block, named_block)).parse_next(input)
 }
 
-/// Parse a property, keeping the decimal text when a named value exceeds the playback range.
+/// Try to parse a single [ConfigItem::Property] from a stream of [Token]s.
+///
+/// If a named decimal exceeds the playback range, this returns a
+/// [ConfigItem::DecimalLiteral] with the original decimal text.
 pub fn property<S: TryIntoValue + Clone + Debug + PartialEq>(
     input: &mut &[Token<S>],
 ) -> ModalResult<ConfigItem> {

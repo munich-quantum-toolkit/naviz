@@ -342,9 +342,9 @@ mod test {
             ]),
         };
 
-        let config = parse_machine(EXAMPLE).expect("Failed to load config");
+        let machine = parse_machine(EXAMPLE).expect("Failed to load config");
 
-        assert_eq!(config, expected);
+        assert_eq!(machine, expected);
     }
 
     #[test]

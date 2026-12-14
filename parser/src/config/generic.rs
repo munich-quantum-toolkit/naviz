@@ -35,12 +35,12 @@ pub struct Maps {
 pub enum ConfigItem {
     /// A singular value
     Value(Value),
-    /// A decimal property outside the playback number range.
-    DecimalLiteral(String),
     /// A struct
     Struct(Config),
     /// A map from value to struct
     Map(Vec<(Option<Value>, Config)>),
+    /// A decimal property outside the playback number range.
+    DecimalLiteral(String),
 }
 
 impl ConfigItem {
