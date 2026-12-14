@@ -28,6 +28,8 @@ self
 
 usage
 file_format
+CHANGELOG
+UPGRADING
 ```
 
 ```{toctree}

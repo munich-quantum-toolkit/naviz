@@ -78,7 +78,7 @@ jobs:
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
     with:
       version: ${{ needs.check-release.outputs.version }}
-      has-changelog: false
+      has-upgrade-guide: true
       release-name: MQT NAViz ${{ needs.check-release.outputs.version }} Release
 
   publish-pypi:
