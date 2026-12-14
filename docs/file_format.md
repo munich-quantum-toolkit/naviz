@@ -120,7 +120,7 @@ native_gates { cz: true }
 ```
 
 The position of site `(row, column)` is the origin plus
-`(column × spacing.x, row × spacing.y)`. The two arrays in a pair must have
+`(column * spacing.x, row * spacing.y)`. The two arrays in a pair must have
 equal dimensions. Both spacings must be positive, even on a single row or
 column. MQT NAViz generates trap IDs of the form `trap<ID>_<row>_<column>` and a
 `global` rotation zone that covers all arrays, including one spacing beyond each
@@ -128,10 +128,10 @@ last site. Individual traps remain available for irregular layouts.
 
 A CZ zone gives the program a named operation target. The `native_gates` block
 tells the compiler which input gates it may use. A declaration may contain
-`cz: true`, `global: {ry}` or `local: {rz}`. Omitted entries in a declaration
+`cz: true`, `global: {ry}`, or `local: {rz}`. Omitted entries in a declaration
 allow no gates of that kind. Optional `aod`, `operation_duration`,
-`operation_fidelity` and `qubit_spec` blocks record hardware properties.
-Playback uses `movement`, `time` and `distance` independently.
+`operation_fidelity`, and `qubit_spec` blocks record hardware properties.
+Playback uses `movement`, `time`, and `distance` independently.
 
 ## Visual Configuration
 

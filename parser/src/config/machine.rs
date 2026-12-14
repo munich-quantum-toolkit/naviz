@@ -276,37 +276,13 @@ mod test {
     use super::*;
     use crate::config::{lexer, parser};
 
-    #[test]
-    fn expand_array_groups() {
-        let base = include_str!("../../rsc/test/example.namachine");
-        let text = format!(
-            "{base}
-            storage {{ array 4 {{ origin: (16, 8) rows: 1 columns: 4 spacing: (8, 8) }} }}
-            array_pair {{
-                array 1 {{ origin: (8, 40) rows: 1 columns: 1 spacing: (48, 16) }}
-                array 2 {{ origin: (14, 40) rows: 1 columns: 1 spacing: (48, 16) }}
-            }}
-            array_pair 7 {{
-                array 8 {{ origin: (8, 60) rows: 1 columns: 1 spacing: (48, 16) }}
-                array 9 {{ origin: (14, 60) rows: 1 columns: 1 spacing: (48, 16) }}
-            }}"
-        );
-        let tokens = lexer::lex(text.as_str()).unwrap();
-        let machine =
-            MachineConfig::try_from(Config::from(parser::parse(&tokens).unwrap())).unwrap();
-        assert_eq!(machine.trap["trap4_0_3"].position, (40.into(), 8.into()));
-        assert_eq!(machine.trap["trap2_0_0"].position, (14.into(), 40.into()));
-        assert_eq!(machine.zone["global"].from, (8.into(), 8.into()));
-        assert_eq!(machine.zone["global"].to, (62.into(), 76.into()));
-    }
+    const EXAMPLE: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/rsc/test/example.namachine"
+    ));
 
     #[test]
     fn example() {
-        let input = include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/rsc/test/example.namachine"
-        ));
-
         let expected = MachineConfig {
             name: "Name".to_string(),
             movement: MovementConfig {
@@ -356,11 +332,34 @@ mod test {
             ]),
         };
 
-        let lexed = lexer::lex(input).expect("Failed to lex");
+        let lexed = lexer::lex(EXAMPLE).expect("Failed to lex");
         let parsed = parser::parse(lexed.as_slice()).expect("Failed to parse");
         let generic: Config = parsed.into();
         let config: MachineConfig = generic.try_into().expect("Failed to load config");
 
         assert_eq!(config, expected);
+    }
+
+    #[test]
+    fn expand_array_groups() {
+        let text = format!(
+            "{EXAMPLE}
+            storage {{ array 4 {{ origin: (16, 8) rows: 1 columns: 4 spacing: (8, 8) }} }}
+            array_pair {{
+                array 1 {{ origin: (8, 40) rows: 1 columns: 1 spacing: (48, 16) }}
+                array 2 {{ origin: (14, 40) rows: 1 columns: 1 spacing: (48, 16) }}
+            }}
+            array_pair 7 {{
+                array 8 {{ origin: (8, 60) rows: 1 columns: 1 spacing: (48, 16) }}
+                array 9 {{ origin: (14, 60) rows: 1 columns: 1 spacing: (48, 16) }}
+            }}"
+        );
+        let tokens = lexer::lex(text.as_str()).unwrap();
+        let machine =
+            MachineConfig::try_from(Config::from(parser::parse(&tokens).unwrap())).unwrap();
+        assert_eq!(machine.trap["trap4_0_3"].position, (40.into(), 8.into()));
+        assert_eq!(machine.trap["trap2_0_0"].position, (14.into(), 40.into()));
+        assert_eq!(machine.zone["global"].from, (8.into(), 8.into()));
+        assert_eq!(machine.zone["global"].to, (62.into(), 76.into()));
     }
 }

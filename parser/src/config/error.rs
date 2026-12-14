@@ -16,9 +16,9 @@ pub enum ErrorKind {
 impl Display for ErrorKind {
     fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Invalid(message) => fmt.write_str(message),
             Self::MissingField(f) => write!(fmt, "missing field: {f}"),
             Self::WrongType(t) => write!(fmt, "wrong type: expected {t}"),
+            Self::Invalid(message) => fmt.write_str(message),
         }
     }
 }
