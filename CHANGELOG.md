@@ -17,9 +17,8 @@ releases may include breaking changes.
 
 ### Removed
 
-- 💥 Remove the legacy `.na` importer from the application and the Python and
-  Rust APIs. See the [upgrade guide](UPGRADING.md) for migration steps ([#698])
-  ([**@denialhaag**], [**@burgholzer**])
+- 🔥 Remove the legacy `.na` importer from the application and the Python and
+  Rust APIs ([#698]) ([**@denialhaag**], [**@burgholzer**])
 
 ### Fixed
 
