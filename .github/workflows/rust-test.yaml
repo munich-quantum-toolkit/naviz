@@ -60,3 +60,15 @@ jobs:
         run: cargo test --color=always --all-features --target=${{ matrix.target }}
       - name: Check standalone video crate
         run: cargo check --color=always -p naviz-video --target=${{ matrix.target }}
+      - name: Setup uv
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Verify the MQT QMAP example
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        working-directory: animator/examples/qmap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libz3-dev
+          rm rotation.naviz rotation.namachine
+          uv run generate.py
+          git diff --exit-code -- rotation.naviz rotation.namachine
