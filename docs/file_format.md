@@ -124,7 +124,8 @@ The position of site `(row, column)` is the origin plus
 equal dimensions. Both spacings must be positive, even on a single row or
 column. MQT NAViz generates trap IDs of the form `trap<ID>_<row>_<column>` and a
 `global` rotation zone that covers all arrays, including one spacing beyond each
-last site. Individual traps remain available for irregular layouts.
+last site. For global rotations alone, this is the only zone you need.
+Individual traps remain available for irregular layouts.
 
 A CZ zone gives the program a named operation target. The `native_gates` block
 tells the compiler which input gates it may use. A declaration may contain

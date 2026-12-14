@@ -24,22 +24,7 @@ pub struct MachineConfig {
 impl TryFrom<Config> for MachineConfig {
     type Error = Error;
     fn try_from(mut value: Config) -> Result<Self, Self::Error> {
-        let mut zones: HashMap<_, _> = get_item_named_struct(&mut value, "zone", |v| match v {
-            Value::Identifier(id) => Some(id),
-            _ => None,
-        })?
-        .into_iter()
-        .collect();
-        let mut traps: HashMap<String, TrapConfig> = if value.0.contains_key("trap") {
-            get_item_named_struct(&mut value, "trap", |v| match v {
-                Value::Identifier(id) => Some(id),
-                _ => None,
-            })?
-            .into_iter()
-            .collect()
-        } else {
-            HashMap::new()
-        };
+        let mut traps = named_items(&mut value, "trap")?;
         let mut layout = Layout::default();
         if value.0.contains_key("storage") {
             let storage = match value.0.remove("storage") {
@@ -57,6 +42,10 @@ impl TryFrom<Config> for MachineConfig {
             }
             layout.expand(pair, true, &mut traps)?;
         }
+        if layout.bounds.is_none() && !value.0.contains_key("zone") {
+            return Err(ErrorKind::MissingField("zone").into());
+        }
+        let mut zones = named_items(&mut value, "zone")?;
         if let Some(global) = layout.bounds {
             if zones.insert("global".into(), global).is_some() {
                 return Err(
@@ -76,6 +65,21 @@ impl TryFrom<Config> for MachineConfig {
             trap: traps,
         })
     }
+}
+
+fn named_items<T: TryFrom<Config, Error = Error>>(
+    config: &mut Config,
+    key: &'static str,
+) -> Result<HashMap<String, T>, Error> {
+    if !config.0.contains_key(key) {
+        return Ok(HashMap::new());
+    }
+    Ok(get_item_named_struct(config, key, |v| match v {
+        Value::Identifier(id) => Some(id),
+        _ => None,
+    })?
+    .into_iter()
+    .collect())
 }
 
 /// Keep named and anonymous blocks in declaration order.
@@ -281,6 +285,12 @@ mod test {
         "/rsc/test/example.namachine"
     ));
 
+    fn parse_machine(input: &str) -> Result<MachineConfig, Error> {
+        let tokens = lexer::lex(input).expect("Failed to lex");
+        let parsed = parser::parse(&tokens).expect("Failed to parse");
+        Config::from(parsed).try_into()
+    }
+
     #[test]
     fn example() {
         let expected = MachineConfig {
@@ -332,10 +342,7 @@ mod test {
             ]),
         };
 
-        let lexed = lexer::lex(EXAMPLE).expect("Failed to lex");
-        let parsed = parser::parse(lexed.as_slice()).expect("Failed to parse");
-        let generic: Config = parsed.into();
-        let config: MachineConfig = generic.try_into().expect("Failed to load config");
+        let config = parse_machine(EXAMPLE).expect("Failed to load config");
 
         assert_eq!(config, expected);
     }
@@ -354,12 +361,27 @@ mod test {
                 array 9 {{ origin: (14, 60) rows: 1 columns: 1 spacing: (48, 16) }}
             }}"
         );
-        let tokens = lexer::lex(text.as_str()).unwrap();
-        let machine =
-            MachineConfig::try_from(Config::from(parser::parse(&tokens).unwrap())).unwrap();
+        let machine = parse_machine(&text).unwrap();
         assert_eq!(machine.trap["trap4_0_3"].position, (40.into(), 8.into()));
         assert_eq!(machine.trap["trap2_0_0"].position, (14.into(), 40.into()));
         assert_eq!(machine.zone["global"].from, (8.into(), 8.into()));
         assert_eq!(machine.zone["global"].to, (62.into(), 76.into()));
+    }
+
+    #[test]
+    fn storage_supplies_global_zone() {
+        let machine = parse_machine(
+            r#"
+            name: "Storage"
+            movement { max_speed: 1 }
+            time { load: 1 store: 1 ry: 1 rz: 1 cz: 1 unit: "us" }
+            distance { interaction: 1 unit: "um" }
+            storage { array 0 { origin: (2, 4) rows: 1 columns: 2 spacing: (3, 5) } }
+        "#,
+        )
+        .unwrap();
+        assert_eq!(machine.zone.len(), 1);
+        assert_eq!(machine.zone["global"].from, (2.into(), 4.into()));
+        assert_eq!(machine.zone["global"].to, (8.into(), 9.into()));
     }
 }
