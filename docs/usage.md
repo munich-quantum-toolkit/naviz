@@ -43,6 +43,5 @@ from mqt.naviz import Repository, export_video
 program = Path("rotation.naviz").read_text(encoding="utf-8")
 machine = Path("rotation.namachine").read_text(encoding="utf-8")
 style = Repository.styles().get("tum")
-assert style is not None
 export_video(program, "rotation.mp4", (1920, 1080), 60, machine, style)
 ```
