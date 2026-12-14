@@ -9,7 +9,7 @@ use crate::common::{color::Color, percentage::Percentage};
 use fraction::Fraction;
 use itertools::{Either, Itertools};
 use regex::Regex;
-use std::{collections::HashMap, hash::Hash, mem::replace};
+use std::{collections::HashMap, hash::Hash};
 
 /// A generic [Config] to later parse.
 /// The first element is the target mappings, which map from an identifier,
@@ -39,7 +39,7 @@ pub enum ConfigItem {
     /// A struct
     Struct(Config),
     /// A map from value to struct
-    Map(Vec<(Value, Config)>),
+    Map(Vec<(Option<Value>, Config)>),
 }
 
 impl Config {
@@ -74,23 +74,36 @@ impl Config {
                     None
                 }
             },
-            // Insert a block (parses as a new struct):
             parser::ConfigItem::Block(key, value) => {
-                target.insert(key, ConfigItem::Struct(value.into()))
+                Self::insert_block(target, key, None, value.into())
             }
-            // Insert a named block (parses as a map of new structs):
             parser::ConfigItem::NamedBlock(key, name, value) => {
-                let t = target
-                    .entry(key)
-                    .or_insert_with(|| ConfigItem::Map(Vec::new()));
-                if let ConfigItem::Map(t) = t {
-                    t.push((name, value.into()));
-                    None
-                } else {
-                    Some(replace(t, ConfigItem::Map(vec![(name, value.into())])))
-                }
+                Self::insert_block(target, key, Some(name), value.into())
             }
         }
+    }
+
+    fn insert_block(
+        target: &mut HashMap<String, ConfigItem>,
+        key: String,
+        name: Option<Value>,
+        block: Config,
+    ) -> Option<ConfigItem> {
+        let mut blocks = match target.remove(&key) {
+            Some(ConfigItem::Map(blocks)) => blocks,
+            Some(ConfigItem::Struct(first)) => vec![(None, first)],
+            old => {
+                let item = match name {
+                    Some(id) => ConfigItem::Map(vec![(Some(id), block)]),
+                    None => ConfigItem::Struct(block),
+                };
+                target.insert(key, item);
+                return old;
+            }
+        };
+        blocks.push((name, block));
+        target.insert(key, ConfigItem::Map(blocks));
+        None
     }
 }
 
@@ -203,7 +216,7 @@ where
     match get_item_raw(config, name)? {
         ConfigItem::Map(s) => s
             .into_iter()
-            .filter_map(|(v, c)| filter(v).map(|k| (k, c)))
+            .filter_map(|(v, c)| v.and_then(&mut filter).map(|k| (k, c)))
             .map(|(k, c)| c.try_into().map(|t| (k, t)))
             .collect(),
         _ => Err(ErrorKind::WrongType("block").into()),
