@@ -10,6 +10,7 @@ atom {
 		color: #ffffff // Color of a shuttling atom
 	}
 	legend {
+		name { ^.*$: "atom" } // The next name block replaces these labels.
 		name {
 			^.*$: "$0" // Display a text over all atoms whose ID matches the key-regex; the displayed text is the replacement from the value
 			// Example to display all ids: `^.*$: "$0"`

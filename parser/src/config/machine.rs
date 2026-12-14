@@ -384,4 +384,11 @@ mod test {
         assert_eq!(machine.zone["global"].from, (2.into(), 4.into()));
         assert_eq!(machine.zone["global"].to, (8.into(), 9.into()));
     }
+
+    #[test]
+    fn last_movement_block_overrides_previous_speed() {
+        let input = format!("{EXAMPLE}\nmovement {{ max_speed: 12 }}");
+        let machine = parse_machine(&input).unwrap();
+        assert_eq!(machine.movement.max_speed, 12.into());
+    }
 }
