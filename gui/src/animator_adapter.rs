@@ -123,7 +123,7 @@ impl AnimatorAdapter {
         if let (Some(machine), Some(visual), Some(instructions)) =
             (&self.machine, &self.visual, &self.instructions)
         {
-            let animator = Animator::new(machine.clone(), visual.clone(), instructions.clone());
+            let animator = Animator::new(machine, visual.clone(), instructions.clone());
             self.update_full = true;
             if reset_time || self.animator.is_none() {
                 // Recreate progress bar while keeping the old speed
@@ -182,11 +182,7 @@ impl AnimatorAdapter {
         if let (Some(machine), Some(visual), Some(instructions)) =
             (&self.machine, &self.visual, &self.instructions)
         {
-            Some(Animator::new(
-                machine.clone(),
-                visual.clone(),
-                instructions.clone(),
-            ))
+            Some(Animator::new(machine, visual.clone(), instructions.clone()))
         } else {
             None
         }

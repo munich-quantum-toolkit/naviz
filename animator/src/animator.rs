@@ -1,4 +1,8 @@
-use std::{borrow::Cow, collections::VecDeque, sync::Arc};
+use std::{
+    borrow::{Borrow, Cow},
+    collections::VecDeque,
+    sync::Arc,
+};
 
 use fraction::{ConstZero, Fraction};
 use naviz_parser::{
@@ -86,13 +90,18 @@ pub struct Animator {
     /// The total durations of the animations
     duration: Fraction,
 
-    machine: MachineConfig,
+    time_unit: String,
     visual: VisualConfig,
 }
 
 impl Animator {
     /// Creates the [Animator]: calculates the timelines and the [Config]
-    pub fn new(machine: MachineConfig, visual: VisualConfig, input: Instructions) -> Self {
+    pub fn new(
+        machine: impl Borrow<MachineConfig>,
+        visual: VisualConfig,
+        input: Instructions,
+    ) -> Self {
+        let machine = machine.borrow();
         // Create the atoms
         let mut atoms: Vec<_> = input
             .setup
@@ -153,15 +162,14 @@ impl Animator {
                 let invariable_duration = (!variable).then_some(()).and_then(|()| {
                     instructions
                         .iter()
-                        .map(|i| get_duration(i, &atoms, &machine, start_time))
+                        .map(|i| get_duration(i, &atoms, machine, start_time))
                         .max()
                 });
 
                 for instruction in instructions {
                     // Duration of the current instruction (or the group if not `variable`)
-                    let current_duration = invariable_duration.unwrap_or_else(|| {
-                        get_duration(&instruction, &atoms, &machine, start_time)
-                    });
+                    let current_duration = invariable_duration
+                        .unwrap_or_else(|| get_duration(&instruction, &atoms, machine, start_time));
                     let current_duration_f32 = current_duration.f32();
                     // Update duration of group
                     duration = duration.max(current_duration);
@@ -174,7 +182,7 @@ impl Animator {
                         content_extent.3 = content_extent.3.max(position.1);
                     }
 
-                    targeted(&mut atoms, &instruction, start_time, &machine).for_each(|a| {
+                    targeted(&mut atoms, &instruction, start_time, machine).for_each(|a| {
                         insert_animation(
                             &mut a.timelines,
                             &instruction,
@@ -224,15 +232,17 @@ impl Animator {
         content_extent.2 += visual.coordinate.margin;
         content_extent.3 += visual.coordinate.margin;
 
-        // The legend entries
+        // Draw zones and list them in the legend in the same order on every export.
+        let mut zones: Vec<_> = machine.zone.iter().collect();
+        zones.sort_unstable_by_key(|(id, _)| *id);
+
         let mut legend_entries = Vec::new();
         if visual.zone.legend.display {
             legend_entries.push(LegendSection {
                 name: visual.zone.legend.title.clone(),
-                entries: machine
-                    .zone
+                entries: zones
                     .iter()
-                    .filter_map(|(id, _)| {
+                    .filter_map(|&(id, _)| {
                         get_first_match_with_regex(&visual.zone.config, id)
                             .filter(|(_, zone)| !zone.name.is_empty())
                             .map(|(regex, zone)| LegendEntry {
@@ -339,9 +349,8 @@ impl Animator {
                     line_width: visual.machine.trap.line_width.f32(),
                     color: visual.machine.trap.color.rgba(),
                 },
-                zones: machine
-                    .zone
-                    .iter()
+                zones: zones
+                    .into_iter()
                     .map(|(id, zone)| {
                         let start: (f32, f32) = (zone.from.0.f32(), zone.from.1.f32());
                         let end: (f32, f32) = (zone.to.0.f32(), zone.to.1.f32());
@@ -422,7 +431,7 @@ impl Animator {
             atoms,
             config: Arc::new(config),
             duration: duration_total,
-            machine,
+            time_unit: machine.time.unit.clone(),
             visual,
         }
     }
@@ -487,7 +496,7 @@ impl Animator {
             self.visual.time.prefix,
             self.visual.time.precision.f64().abs().floor() as usize,
             time,
-            self.machine.time.unit,
+            self.time_unit,
         )
     }
 }
@@ -516,12 +525,6 @@ fn is_in_zone(
         && position.y >= zone.from.1.f32()
         && position.x <= zone.to.0.f32()
         && position.y <= zone.to.1.f32()
-}
-
-/// Checks whether two positions `a` and `b` are at most `max_distance` apart.
-fn is_close(a: &Position, b: &Position, max_distance: Fraction) -> bool {
-    let distance_sq = (a.x - b.x).powi(2) + (a.y - b.y).powi(2);
-    distance_sq <= max_distance.f32().powi(2)
 }
 
 /// Filters the passed `atoms`-slice to only contain the atoms that are targeted
@@ -583,12 +586,15 @@ fn targeted<'a>(
             // as no atom will be added multiple times in the below loop.
             // Therefore, we preallocate this size
             let mut targeted = Vec::with_capacity(in_zone.len());
+            let radius = machine.distance.interaction.f64();
             for a in 0..in_zone.len() {
                 for b in (a + 1)..in_zone.len() {
                     let (a, a_pos) = &in_zone[a];
                     let (b, b_pos) = &in_zone[b];
                     // Two atoms are close -> add both
-                    if is_close(a_pos, b_pos, machine.distance.interaction) {
+                    let dx = f64::from(a_pos.x) - f64::from(b_pos.x);
+                    let dy = f64::from(a_pos.y) - f64::from(b_pos.y);
+                    if dx.hypot(dy) <= radius {
                         targeted.push(*a);
                         targeted.push(*b);
                     }

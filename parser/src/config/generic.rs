@@ -43,22 +43,6 @@ pub enum ConfigItem {
     DecimalLiteral(String),
 }
 
-impl ConfigItem {
-    /// An unnamed block replaces earlier declarations of the same field.
-    /// Named blocks after it start a new map.
-    fn apply_block_overrides(&mut self) {
-        if let Self::Map(blocks) = self {
-            if let Some(last) = blocks.iter().rposition(|(id, _)| id.is_none()) {
-                if last + 1 == blocks.len() {
-                    *self = Self::Struct(blocks.swap_remove(last).1);
-                } else {
-                    blocks.drain(..=last);
-                }
-            }
-        }
-    }
-}
-
 impl Config {
     /// Insert a [parser::ConfigItem] into this [Config].
     /// Returns [`Some(old_value)`][Some] if an old value was overwritten,
@@ -94,8 +78,14 @@ impl Config {
             parser::ConfigItem::DecimalLiteral(key, text) => {
                 target.insert(key, ConfigItem::DecimalLiteral(text))
             }
-            parser::ConfigItem::Block(key, value) => {
+            // Keep every array declaration so the machine reader can check IDs and group sizes.
+            parser::ConfigItem::Block(key, value)
+                if matches!(key.as_str(), "storage" | "array_pair" | "array") =>
+            {
                 Self::insert_block(target, key, None, value.into())
+            }
+            parser::ConfigItem::Block(key, value) => {
+                target.insert(key, ConfigItem::Struct(value.into()))
             }
             parser::ConfigItem::NamedBlock(key, name, value) => {
                 Self::insert_block(target, key, Some(name), value.into())
@@ -109,21 +99,18 @@ impl Config {
         name: Option<Value>,
         block: Config,
     ) -> Option<ConfigItem> {
-        let mut blocks = match target.remove(&key) {
-            Some(ConfigItem::Map(blocks)) => blocks,
-            Some(ConfigItem::Struct(first)) => vec![(None, first)],
-            old => {
-                let item = match name {
-                    Some(id) => ConfigItem::Map(vec![(Some(id), block)]),
-                    None => ConfigItem::Struct(block),
-                };
-                target.insert(key, item);
-                return old;
-            }
-        };
-        blocks.push((name, block));
-        target.insert(key, ConfigItem::Map(blocks));
-        None
+        let item = target
+            .entry(key)
+            .or_insert_with(|| ConfigItem::Map(Vec::new()));
+        if let ConfigItem::Map(blocks) = item {
+            blocks.push((name, block));
+            None
+        } else {
+            Some(std::mem::replace(
+                item,
+                ConfigItem::Map(vec![(name, block)]),
+            ))
+        }
     }
 }
 
@@ -149,12 +136,6 @@ pub fn get_item_raw(config: &mut Config, name: &'static str) -> Result<ConfigIte
         .ok_or(ErrorKind::MissingField(name).into())
 }
 
-fn get_block(config: &mut Config, name: &'static str) -> Result<ConfigItem, Error> {
-    let mut item = get_item_raw(config, name)?;
-    item.apply_block_overrides();
-    Ok(item)
-}
-
 /// Get a value from a [Config].
 /// Will return [ErrorKind::MissingField] if not found
 /// and all errors the target-type returns during conversion using [TryInto::try_into].
@@ -174,7 +155,7 @@ pub fn get_item_struct<T: TryFrom<Config, Error = Error>>(
     config: &mut Config,
     name: &'static str,
 ) -> Result<T, Error> {
-    match get_block(config, name)? {
+    match get_item_raw(config, name)? {
         ConfigItem::Struct(s) => s.try_into(),
         _ => Err(ErrorKind::WrongType("block").into()),
     }
@@ -242,7 +223,7 @@ pub fn get_item_named_struct<T, O>(
 where
     Config: TryInto<T, Error = Error>,
 {
-    match get_block(config, name)? {
+    match get_item_raw(config, name)? {
         ConfigItem::Map(s) => s
             .into_iter()
             .filter_map(|(v, c)| v.and_then(&mut filter).map(|k| (k, c)))
@@ -330,7 +311,6 @@ where
         .ok_or(Error::from(ErrorKind::MissingField(name)))
         .tag(name)?;
 
-    maps.apply_block_overrides();
     match maps {
         // Needs to be a struct
         &mut ConfigItem::Struct(ref mut x) => {

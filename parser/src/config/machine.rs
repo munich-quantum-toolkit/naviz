@@ -8,6 +8,7 @@ use super::{
     position::Position,
 };
 use fraction::{CheckedAdd, CheckedMul, Fraction};
+use itertools::Itertools;
 use std::collections::{HashMap, HashSet};
 
 #[cfg_attr(test, derive(PartialEq))]
@@ -24,14 +25,21 @@ pub struct MachineConfig {
 impl TryFrom<Config> for MachineConfig {
     type Error = Error;
     fn try_from(mut value: Config) -> Result<Self, Self::Error> {
-        let mut traps = named_items(&mut value, "trap")?;
+        let mut machine = Self {
+            name: get_item(&mut value, "name")?,
+            movement: get_item_struct(&mut value, "movement")?,
+            time: get_item_struct(&mut value, "time")?,
+            distance: get_item_struct(&mut value, "distance")?,
+            zone: named_items(&mut value, "zone")?,
+            trap: named_items(&mut value, "trap")?,
+        };
         let mut layout = Layout::default();
-        if value.0.contains_key("storage") {
-            let storage = match value.0.remove("storage") {
-                Some(ConfigItem::Struct(storage)) => storage,
-                _ => return Err(ErrorKind::WrongType("one storage block").into()),
-            };
-            layout.expand(storage, false, &mut traps)?;
+        let mut storage = blocks(&mut value, "storage")?;
+        if let Some((id, group)) = storage.pop() {
+            if id.is_some() || !storage.is_empty() {
+                return Err(ErrorKind::WrongType("one storage block").into());
+            }
+            layout.add(group, false)?;
         }
         let mut pair_ids = HashSet::new();
         for (name, pair) in blocks(&mut value, "array_pair")? {
@@ -40,30 +48,32 @@ impl TryFrom<Config> for MachineConfig {
                     return Err(ErrorKind::Invalid("duplicate array_pair ID").into());
                 }
             }
-            layout.expand(pair, true, &mut traps)?;
+            layout.add(pair, true)?;
         }
-        if layout.bounds.is_none() && !value.0.contains_key("zone") {
+        if let Some(mut global) = layout.bounds.take() {
+            for (id, trap) in &machine.trap {
+                if layout.generates(id) {
+                    return Err(ErrorKind::Invalid("duplicate trap ID").into());
+                }
+                global.include(trap.position);
+            }
+            if machine.zone.insert("global".into(), global).is_some() {
+                return Err(ErrorKind::Invalid("global is reserved for the machine bounds").into());
+            }
+            machine
+                .trap
+                .try_reserve(layout.capacity)
+                .map_err(|_| ErrorKind::Invalid("array is too large"))?;
+            for (id, array) in layout.arrays {
+                array.expand(id, &mut machine.trap)?;
+            }
+        } else if machine.zone.is_empty() {
             return Err(ErrorKind::MissingField("zone").into());
         }
-        let mut zones = named_items(&mut value, "zone")?;
-        if let Some(global) = layout.bounds {
-            if zones.insert("global".into(), global).is_some() {
-                return Err(
-                    ErrorKind::Invalid("global is reserved for the bounds of the arrays").into(),
-                );
-            }
-        }
-        if traps.is_empty() {
+        if machine.trap.is_empty() {
             return Err(ErrorKind::MissingField("trap or array").into());
         }
-        Ok(Self {
-            name: get_item(&mut value, "name")?,
-            movement: get_item_struct(&mut value, "movement")?,
-            time: get_item_struct(&mut value, "time")?,
-            distance: get_item_struct(&mut value, "distance")?,
-            zone: zones,
-            trap: traps,
-        })
+        Ok(machine)
     }
 }
 
@@ -85,7 +95,6 @@ fn named_items<T: TryFrom<Config, Error = Error>>(
 /// Keep named and anonymous blocks in declaration order.
 fn blocks(config: &mut Config, key: &'static str) -> Result<Vec<(Option<Value>, Config)>, Error> {
     match config.0.remove(key) {
-        Some(ConfigItem::Struct(block)) => Ok(vec![(None, block)]),
         Some(ConfigItem::Map(blocks)) => Ok(blocks),
         None => Ok(Vec::new()),
         _ => Err(ErrorKind::WrongType(key).into()),
@@ -101,19 +110,59 @@ fn numeric_id(value: Value) -> Result<u64, Error> {
     Err(ErrorKind::WrongType("nonnegative integer ID").into())
 }
 
+struct Array {
+    rows: u64,
+    cols: u64,
+    origin: Position,
+    spacing: Position,
+}
+
+fn coordinate(origin: Fraction, spacing: Fraction, index: u64) -> Result<Fraction, Error> {
+    spacing
+        .checked_mul(&Fraction::from(index))
+        .and_then(|offset| origin.checked_add(&offset))
+        .ok_or_else(|| ErrorKind::Invalid("array exceeds coordinate range").into())
+}
+
+impl Array {
+    fn expand(self, id: u64, traps: &mut HashMap<String, TrapConfig>) -> Result<(), Error> {
+        for r in 0..self.rows {
+            let y = coordinate(self.origin.1, self.spacing.1, r)?;
+            for c in 0..self.cols {
+                let x = coordinate(self.origin.0, self.spacing.0, c)?;
+                let trap = TrapConfig { position: (x, y) };
+                traps.insert(format!("trap{id}_{r}_{c}"), trap);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Check the compact layout before allocating one entry per trap.
 #[derive(Default)]
 struct Layout {
-    ids: HashSet<u64>,
+    arrays: HashMap<u64, Array>,
     bounds: Option<ZoneConfig>,
+    capacity: usize,
 }
 
 impl Layout {
-    fn expand(
-        &mut self,
-        mut group: Config,
-        paired: bool,
-        traps: &mut HashMap<String, TrapConfig>,
-    ) -> Result<(), Error> {
+    /// Check explicit trap names before expanding any array.
+    fn generates(&self, name: &str) -> bool {
+        let Some(suffix) = name.strip_prefix("trap") else {
+            return false;
+        };
+        let Some((Ok(id), Ok(row), Ok(col))) =
+            suffix.split('_').map(str::parse::<u64>).collect_tuple()
+        else {
+            return false;
+        };
+        self.arrays.get(&id).is_some_and(|array| {
+            row < array.rows && col < array.cols && suffix == format!("{id}_{row}_{col}")
+        })
+    }
+
+    fn add(&mut self, mut group: Config, paired: bool) -> Result<(), Error> {
         let arrays = blocks(&mut group, "array")?;
         if arrays.is_empty() || (paired && arrays.len() != 2) {
             return Err(ErrorKind::Invalid(
@@ -124,7 +173,7 @@ impl Layout {
         let mut shape = None;
         for (id, mut array) in arrays {
             let id = numeric_id(id.ok_or(ErrorKind::MissingField("array ID"))?)?;
-            if !self.ids.insert(id) {
+            if self.arrays.contains_key(&id) {
                 return Err(ErrorKind::Invalid("duplicate array ID").into());
             }
             let count = |n: Fraction| {
@@ -149,38 +198,27 @@ impl Layout {
             if dx <= 0.into() || dy <= 0.into() {
                 return Err(ErrorKind::Invalid("array spacing must be positive").into());
             }
-            let coordinate = |origin: Fraction, spacing: Fraction, index: u64| {
-                spacing
-                    .checked_mul(&Fraction::from(index))
-                    .and_then(|offset| origin.checked_add(&offset))
-                    .ok_or(ErrorKind::Invalid("array exceeds coordinate range"))
-            };
-            let right = coordinate(x, dx, cols)?;
-            let top = coordinate(y, dy, rows)?;
-            let capacity = rows
+            let end = (coordinate(x, dx, cols)?, coordinate(y, dy, rows)?);
+            self.capacity = rows
                 .checked_mul(cols)
                 .and_then(|n| usize::try_from(n).ok())
+                .and_then(|n| self.capacity.checked_add(n))
                 .ok_or(ErrorKind::Invalid("array is too large"))?;
-            traps
-                .try_reserve(capacity)
-                .map_err(|_| ErrorKind::Invalid("array is too large"))?;
             let bounds = self.bounds.get_or_insert(ZoneConfig {
                 from: (x, y),
-                to: (right, top),
+                to: end,
             });
-            bounds.from = (bounds.from.0.min(x), bounds.from.1.min(y));
-            bounds.to = (bounds.to.0.max(right), bounds.to.1.max(top));
-            for r in 0..rows {
-                let y = coordinate(y, dy, r)?;
-                for c in 0..cols {
-                    let trap = TrapConfig {
-                        position: (coordinate(x, dx, c)?, y),
-                    };
-                    if traps.insert(format!("trap{id}_{r}_{c}"), trap).is_some() {
-                        return Err(ErrorKind::Invalid("duplicate trap ID").into());
-                    }
-                }
-            }
+            bounds.include((x, y));
+            bounds.include(end);
+            self.arrays.insert(
+                id,
+                Array {
+                    rows,
+                    cols,
+                    origin: (x, y),
+                    spacing: (dx, dy),
+                },
+            );
         }
         Ok(())
     }
@@ -250,6 +288,13 @@ pub struct ZoneConfig {
     pub to: Position,
 }
 
+impl ZoneConfig {
+    fn include(&mut self, (x, y): Position) {
+        self.from = (self.from.0.min(x), self.from.1.min(y));
+        self.to = (self.to.0.max(x), self.to.1.max(y));
+    }
+}
+
 impl TryFrom<Config> for ZoneConfig {
     type Error = Error;
     fn try_from(mut value: Config) -> Result<Self, Self::Error> {
@@ -278,7 +323,7 @@ impl TryFrom<Config> for TrapConfig {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::config::{lexer, parser};
+    use crate::config::{generic::get_item_raw, lexer, parser};
 
     const EXAMPLE: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -351,6 +396,7 @@ mod test {
     fn expand_array_groups() {
         let text = format!(
             "{EXAMPLE}
+            trap trap04_0_3 {{ position: (100, 8) }}
             storage {{ array 4 {{ origin: (16, 8) rows: 1 columns: 4 spacing: (8, 8) }} }}
             array_pair {{
                 array 1 {{ origin: (8, 40) rows: 1 columns: 1 spacing: (48, 16) }}
@@ -362,10 +408,30 @@ mod test {
             }}"
         );
         let machine = parse_machine(&text).unwrap();
+        assert_eq!(machine.trap["trap04_0_3"].position, (100.into(), 8.into()));
         assert_eq!(machine.trap["trap4_0_3"].position, (40.into(), 8.into()));
         assert_eq!(machine.trap["trap2_0_0"].position, (14.into(), 40.into()));
-        assert_eq!(machine.zone["global"].from, (8.into(), 8.into()));
-        assert_eq!(machine.zone["global"].to, (62.into(), 76.into()));
+        assert_eq!(machine.zone["global"].from, (0.into(), 0.into()));
+        assert_eq!(machine.zone["global"].to, (100.into(), 76.into()));
+    }
+
+    #[test]
+    fn reject_invalid_array_groups() {
+        let a = "array 1 { origin: (0, 0) rows: 1 columns: 2 spacing: (1, 1) }";
+        let b = "array 2 { origin: (0, 2) rows: 1 columns: 1 spacing: (1, 1) }";
+        for groups in [
+            format!("storage {{ {a} }} storage {{ {b} }}"),
+            format!("storage {{ {a} {a} }}"),
+            format!("array_pair {{ {a} {b} }}"),
+            format!("array_pair {{ {a} }}"),
+            format!("storage {{ {a} }} zone global {{ from: (0, 0) to: (2, 2) }}"),
+            format!("storage {{ {a} }} trap trap1_0_1 {{ position: (0, 2) }}"),
+        ] {
+            assert!(
+                parse_machine(&format!("{EXAMPLE}\n{groups}")).is_err(),
+                "{groups}"
+            );
+        }
     }
 
     #[test]
@@ -388,6 +454,12 @@ mod test {
     #[test]
     fn last_movement_block_overrides_previous_speed() {
         let input = format!("{EXAMPLE}\nmovement {{ max_speed: 12 }}");
+        let tokens = lexer::lex(input.as_str()).unwrap();
+        let mut config = Config::from(parser::parse(&tokens).unwrap());
+        assert!(matches!(
+            get_item_raw(&mut config, "movement"),
+            Ok(ConfigItem::Struct(_))
+        ));
         let machine = parse_machine(&input).unwrap();
         assert_eq!(machine.movement.max_speed, 12.into());
     }
