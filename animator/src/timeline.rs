@@ -221,6 +221,23 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
     /// Gets the value at the passed time.
     /// Will interpolate the keyframe.
     pub fn get(&self, time: Time) -> T {
+        self.sample(
+            time,
+            |value| value,
+            |fraction, argument, from, to| {
+                self.interpolation_function
+                    .interpolate(fraction, argument, from, to)
+            },
+        )
+    }
+
+    /// Sample the same keyframes with a different output type.
+    pub(crate) fn sample<U>(
+        &self,
+        time: Time,
+        endpoint: impl Fn(T) -> U,
+        interpolate: impl Fn(Time, A, T, T) -> U,
+    ) -> U {
         let idx = self.find_idx(time);
         if let Some(idx) = idx {
             let keyframe = &self.keyframes[idx];
@@ -234,13 +251,12 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
             let keyframe_relative_time = time - keyframe.time; // time inside keyframe
             if keyframe_relative_time >= duration {
                 // outside of keyframe: return endpoint
-                return I::ENDPOINT.get(from, to);
+                return endpoint(I::ENDPOINT.get(from, to));
             }
             let fraction = keyframe_relative_time / duration;
-            self.interpolation_function
-                .interpolate(fraction, keyframe.argument, from, to)
+            interpolate(fraction, keyframe.argument, from, to)
         } else {
-            self.default
+            endpoint(self.default)
         }
     }
 

@@ -20,6 +20,13 @@ fn style() -> VisualConfig {
         .unwrap()
 }
 
+fn animate(machine: &str, program: &str, style: VisualConfig) -> Animator {
+    let tokens = lexer::lex(program).unwrap();
+    let instructions = Instructions::new(parser::parse(&tokens).unwrap()).unwrap();
+    let machine = config_from_bytes(machine.as_bytes()).unwrap();
+    Animator::new(machine.try_into().unwrap(), style, instructions)
+}
+
 #[test]
 fn zoned_circuit_placement_and_gate_targets() {
     let tokens = lexer::lex(include_str!("../examples/qmap/rotation.naviz")).unwrap();
@@ -85,24 +92,26 @@ fn zoned_circuit_placement_and_gate_targets() {
 }
 
 #[test]
-fn diagonal_pair_at_interaction_boundary() {
+fn pairs_at_interaction_boundary() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
-    for (x, y, radius, expected) in [
-        (1, 1, "1.41421356", 0),
-        (1, 1, "1.41421357", 2),
-        (2, 3, "3.605551275463989", 2),
-        (1, 5, "5.0990195135927845", 2),
+    for (first, second, radius, expected) in [
+        ("0, 0", "0.1, 0", "0.1", 2),
+        ("0.2, 0", "0.8, 0", "0.6", 2),
+        ("0, 0", "0.100000001, 0", "0.1", 0),
+        ("0, 0", "0.035, 0.012", "0.037", 2),
+        ("0, 0", "0.100000000000000001, 0", "0.1", 0),
+        ("0, 0", "1, 1", "1.41421356", 0),
+        ("0, 0", "1, 1", "1.41421357", 2),
+        ("0, 0", "2, 3", "3.605551275463989", 2),
+        ("0, 0", "1, 5", "5.0990195135927845", 2),
     ] {
-        let program = format!("atom (0, 0) atom0\natom ({x}, {y}) atom1\n@+ cz global\n");
-        let tokens = lexer::lex(program.as_str()).unwrap();
-        let instructions = Instructions::new(parser::parse(&tokens).unwrap()).unwrap();
+        let program = format!("atom ({first}) atom0\natom ({second}) atom1\n@+ cz global\n");
         let text = format!(
             r#"{MACHINE}
 distance {{ interaction: {radius} unit: "um" }}"#
         );
-        let machine = config_from_bytes(text.as_bytes()).unwrap();
-        let animator = Animator::new(machine.try_into().unwrap(), style.clone(), instructions);
+        let animator = animate(&text, &program, style.clone());
         let midpoint = (animator.duration() / 2).to_f32().unwrap();
         let targets = animator
             .state(midpoint.into())
@@ -112,4 +121,57 @@ distance {{ interaction: {radius} unit: "um" }}"#
             .count();
         assert_eq!(targets, expected);
     }
+}
+
+#[test]
+fn cz_at_end_of_decimal_move() {
+    let style = style();
+    let resting_radius = style.atom.radius.to_f32().unwrap();
+    let machine = MACHINE.replace("interaction: 10.0", "interaction: 0.6");
+    let program = "atom (0.2, 0) atom0\natom (0.1, 0) atom1\n@1 move (0.8, 0) atom1\n@+ cz global";
+    let animator = animate(&machine, program, style);
+    // At max speed 30 the move takes 1.5 * 0.7 / 30 = 0.035 us.
+    assert!((animator.duration().to_f32().unwrap() - 2.035).abs() < 1e-6);
+    let moving = &animator.state(1.0175.into()).atoms[1];
+    assert!((moving.position.0 - 0.45).abs() < 1e-5);
+    let during_cz = animator.state(1.535.into());
+    assert!(during_cz
+        .atoms
+        .iter()
+        .all(|atom| atom.size > resting_radius));
+}
+
+#[test]
+fn cz_during_decimal_move() {
+    let style = style();
+    let resting_radius = style.atom.radius.to_f32().unwrap();
+    let machine = MACHINE.replace("interaction: 10.0", "interaction: 0.6");
+    // At the midpoint of the one-microsecond load, the moving atom is at x = 0.8.
+    for (time, targets) in [("0.5", 2), ("0.51", 0)] {
+        let program = format!(
+            "atom (0.2, 0) atom0\natom (0.6, 0) atom1\n@0 load (1, 0) atom1\n@{time} cz global"
+        );
+        let animator = animate(&machine, &program, style.clone());
+        assert_eq!(
+            animator
+                .state(1.0.into())
+                .atoms
+                .iter()
+                .filter(|atom| atom.size > resting_radius)
+                .count(),
+            targets
+        );
+    }
+}
+
+#[test]
+fn rotation_zone_includes_its_decimal_boundary() {
+    let style = style();
+    let resting_radius = style.atom.radius.to_f32().unwrap();
+    let text = format!("{MACHINE}\nzone narrow {{ from: (0, 0) to: (0.1, 1) }}");
+    let program = "atom (0.1, 0) atom0\natom (0.100000000000000001, 0) atom1\n@0 ry 0.5 narrow";
+    let animator = animate(&text, program, style);
+    let atoms = animator.state(0.5.into()).atoms;
+    assert!(atoms[0].size > resting_radius);
+    assert_eq!(atoms[1].size, resting_radius);
 }
