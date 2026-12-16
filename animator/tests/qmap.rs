@@ -9,27 +9,27 @@ use naviz_parser::{
 };
 use naviz_repository::{config_from_bytes, Repository};
 
-fn machine_and_style() -> (MachineConfig, VisualConfig) {
-    let machine: MachineConfig =
-        config_from_bytes(include_bytes!("../examples/qmap/rotation.namachine"))
-            .unwrap()
-            .try_into()
-            .unwrap();
-    let style: VisualConfig = Repository::empty()
+const MACHINE: &str = include_str!("../examples/qmap/rotation.namachine");
+
+fn style() -> VisualConfig {
+    Repository::empty()
         .bundled_styles()
         .unwrap()
         .get("tum")
         .unwrap()
-        .unwrap();
-    (machine, style)
+        .unwrap()
 }
 
 #[test]
 fn zoned_circuit_placement_and_gate_targets() {
     let tokens = lexer::lex(include_str!("../examples/qmap/rotation.naviz")).unwrap();
     let instructions = Instructions::new(parser::parse(&tokens).unwrap()).unwrap();
-    let (machine, style) = machine_and_style();
-    let animator = Animator::new(&machine, style.clone(), instructions.clone());
+    let machine: MachineConfig = config_from_bytes(MACHINE.as_bytes())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let style = style();
+    let animator = Animator::from_machine(&machine, style.clone(), instructions.clone());
     let config = animator.config();
     let zones = config
         .legend
@@ -69,7 +69,7 @@ fn zoned_circuit_placement_and_gate_targets() {
         // Animate the preceding groups to find this gate's start after shuttling.
         let mut prefix = instructions.clone();
         prefix.instructions[0].1.truncate(index);
-        let start = Animator::new(&machine, style.clone(), prefix).duration();
+        let start = Animator::from_machine(&machine, style.clone(), prefix).duration();
         let midpoint = (start + duration / 2).to_f32().unwrap();
         let frame = animator.state(midpoint.into());
         let mut targets: Vec<_> = frame
@@ -86,9 +86,8 @@ fn zoned_circuit_placement_and_gate_targets() {
 
 #[test]
 fn diagonal_pair_at_interaction_boundary() {
-    let (mut machine, style) = machine_and_style();
+    let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
-    let midpoint = (machine.time.cz / 2).to_f32().unwrap();
     for (x, y, radius, expected) in [
         (1, 1, "1.41421356", 0),
         (1, 1, "1.41421357", 2),
@@ -98,8 +97,13 @@ fn diagonal_pair_at_interaction_boundary() {
         let program = format!("atom (0, 0) atom0\natom ({x}, {y}) atom1\n@+ cz global\n");
         let tokens = lexer::lex(program.as_str()).unwrap();
         let instructions = Instructions::new(parser::parse(&tokens).unwrap()).unwrap();
-        machine.distance.interaction = radius.parse().unwrap();
-        let animator = Animator::new(&machine, style.clone(), instructions);
+        let text = format!(
+            r#"{MACHINE}
+distance {{ interaction: {radius} unit: "um" }}"#
+        );
+        let machine = config_from_bytes(text.as_bytes()).unwrap();
+        let animator = Animator::new(machine.try_into().unwrap(), style.clone(), instructions);
+        let midpoint = (animator.duration() / 2).to_f32().unwrap();
         let targets = animator
             .state(midpoint.into())
             .atoms

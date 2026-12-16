@@ -1,8 +1,4 @@
-use std::{
-    borrow::{Borrow, Cow},
-    collections::VecDeque,
-    sync::Arc,
-};
+use std::{borrow::Cow, collections::VecDeque, sync::Arc};
 
 use fraction::{ConstZero, Fraction};
 use naviz_parser::{
@@ -96,12 +92,16 @@ pub struct Animator {
 
 impl Animator {
     /// Creates the [Animator]: calculates the timelines and the [Config]
-    pub fn new(
-        machine: impl Borrow<MachineConfig>,
+    pub fn new(machine: MachineConfig, visual: VisualConfig, input: Instructions) -> Self {
+        Self::from_machine(&machine, visual, input)
+    }
+
+    /// Creates an animator without taking ownership of the machine.
+    pub fn from_machine(
+        machine: &MachineConfig,
         visual: VisualConfig,
         input: Instructions,
     ) -> Self {
-        let machine = machine.borrow();
         // Create the atoms
         let mut atoms: Vec<_> = input
             .setup
