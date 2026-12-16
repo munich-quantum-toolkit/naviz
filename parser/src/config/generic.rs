@@ -14,6 +14,8 @@ use std::{collections::HashMap, hash::Hash};
 /// A generic [Config] to later parse.
 /// The first element is the target mappings, which map from an identifier,
 /// the second element is all the mappings which mapped from some other value.
+/// The first map keeps repeated machine layout blocks in declaration order.
+/// Use [get_item_raw] to apply ordinary field overrides.
 #[derive(Default)]
 pub struct Config(pub HashMap<String, ConfigItem>, pub Box<Maps>);
 
@@ -43,11 +45,30 @@ pub enum ConfigItem {
     DecimalLiteral(String),
 }
 
+impl ConfigItem {
+    /// An anonymous block overrides earlier blocks when read as an ordinary field.
+    fn apply_block_overrides(&mut self, name: &str) {
+        // Only machine layout blocks can contain anonymous entries in a map.
+        if !matches!(name, "storage" | "array_pair" | "array") {
+            return;
+        }
+        if let Self::Map(blocks) = self {
+            if let Some(last) = blocks.iter().rposition(|(id, _)| id.is_none()) {
+                if last + 1 == blocks.len() {
+                    *self = Self::Struct(blocks.swap_remove(last).1);
+                } else {
+                    blocks.drain(..=last);
+                }
+            }
+        }
+    }
+}
+
 impl Config {
     /// Insert a [parser::ConfigItem] into this [Config].
     /// Returns [`Some(old_value)`][Some] if an old value was overwritten,
     /// or [`None`] if the value did not previously exist.
-    fn insert(&mut self, value: parser::ConfigItem) -> Option<ConfigItem> {
+    fn insert(&mut self, value: parser::ConfigItem, groups: &[&str]) -> Option<ConfigItem> {
         let Config(target, maps) = self;
         match value {
             // Insert a property:
@@ -78,17 +99,11 @@ impl Config {
             parser::ConfigItem::DecimalLiteral(key, text) => {
                 target.insert(key, ConfigItem::DecimalLiteral(text))
             }
-            // Keep every array declaration so the machine reader can check IDs and group sizes.
-            parser::ConfigItem::Block(key, value)
-                if matches!(key.as_str(), "storage" | "array_pair" | "array") =>
-            {
-                Self::insert_block(target, key, None, value.into())
-            }
             parser::ConfigItem::Block(key, value) => {
-                target.insert(key, ConfigItem::Struct(value.into()))
+                Self::insert_block(target, key, None, value, groups)
             }
             parser::ConfigItem::NamedBlock(key, name, value) => {
-                Self::insert_block(target, key, Some(name), value.into())
+                Self::insert_block(target, key, Some(name), value, groups)
             }
         }
     }
@@ -97,8 +112,19 @@ impl Config {
         target: &mut HashMap<String, ConfigItem>,
         key: String,
         name: Option<Value>,
-        block: Config,
+        items: parser::Config,
+        groups: &[&str],
     ) -> Option<ConfigItem> {
+        let group = groups.contains(&key.as_str());
+        let children: &[&str] = if group && key != "array" {
+            &["array"]
+        } else {
+            &[]
+        };
+        let block = Self::from_items(items, children);
+        if !group && name.is_none() {
+            return target.insert(key, ConfigItem::Struct(block));
+        }
         let item = target
             .entry(key)
             .or_insert_with(|| ConfigItem::Map(Vec::new()));
@@ -112,28 +138,38 @@ impl Config {
             ))
         }
     }
-}
 
-impl From<parser::Config> for Config {
-    /// Converts a [parser::Config] into a [Config].
-    /// This silently overwrites duplicated values.
-    fn from(value: parser::Config) -> Self {
-        let mut target = Config::default();
-        for item in value {
-            target.insert(item);
+    fn from_items(items: parser::Config, groups: &[&str]) -> Self {
+        let mut config = Self::default();
+        for item in items {
+            config.insert(item, groups);
         }
-        target
+        for key in groups {
+            if let Some(item) = config.0.get_mut(*key) {
+                if matches!(item, ConfigItem::Map(blocks) if blocks.len() == 1) {
+                    item.apply_block_overrides(key);
+                }
+            }
+        }
+        config
     }
 }
 
-/// Get and remove a raw [ConfigItem] from the [Config] at the specified `name`.
+impl From<parser::Config> for Config {
+    fn from(value: parser::Config) -> Self {
+        // Only machine layout groups retain repeated anonymous declarations.
+        Self::from_items(value, &["storage", "array_pair"])
+    }
+}
+
+/// Remove the field at `name` after applying block overrides.
+/// An anonymous block replaces earlier declarations. Later named blocks start a new map.
 /// Will return [ErrorKind::MissingField] if not found.
 #[inline]
 pub fn get_item_raw(config: &mut Config, name: &'static str) -> Result<ConfigItem, Error> {
-    config
-        .0
-        .remove(name)
-        .ok_or(ErrorKind::MissingField(name).into())
+    let mut item = config.0.remove(name).ok_or(ErrorKind::MissingField(name))?;
+    item.apply_block_overrides(name);
+    Ok(item)
 }
 
 /// Get a value from a [Config].
@@ -311,6 +347,7 @@ where
         .ok_or(Error::from(ErrorKind::MissingField(name)))
         .tag(name)?;
 
+    maps.apply_block_overrides(name);
     match maps {
         // Needs to be a struct
         &mut ConfigItem::Struct(ref mut x) => {
@@ -476,5 +513,42 @@ impl FilteredFrom<Value> for Vec<Value> {
             Value::Tuple(t) => FilteredMapResult::Take(t),
             _ => FilteredMapResult::Leave(value),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::lexer;
+
+    #[test]
+    fn layout_names_in_ordinary_blocks() {
+        fn block(config: &mut Config, name: &'static str) -> Config {
+            match get_item_raw(config, name).unwrap() {
+                ConfigItem::Struct(block) => block,
+                _ => panic!("expected an anonymous {name} block"),
+            }
+        }
+        let tokens = lexer::lex(
+            "array { n: 1 }
+             storage { n: 1 } storage { n: 2 }
+             custom { array_pair { n: 1 } array_pair { n: 3 } }
+             array_pair old {} array_pair {} array_pair new {}",
+        )
+        .unwrap();
+        let mut config = Config::from(parser::parse(&tokens).unwrap());
+        let mut custom = block(&mut config, "custom");
+        assert!(matches!(custom.0["array_pair"], ConfigItem::Struct(_)));
+        for (mut field, n) in [
+            (block(&mut config, "array"), 1),
+            (block(&mut config, "storage"), 2),
+            (block(&mut custom, "array_pair"), 3),
+        ] {
+            assert_eq!(get_item::<Fraction>(&mut field, "n").unwrap(), n.into());
+        }
+        let ConfigItem::Map(pairs) = get_item_raw(&mut config, "array_pair").unwrap() else {
+            panic!("expected a named array_pair block");
+        };
+        assert!(matches!(pairs.as_slice(), [(Some(Value::Identifier(id)), _)] if id == "new"));
     }
 }

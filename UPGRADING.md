@@ -35,6 +35,10 @@ inspects individual configuration items.
 - A machine file can declare a pair as `array_pair 0 { ... }` or omit its ID
   with `array_pair { ... }`. When reading `generic::ConfigItem::Map`, match
   `Some(id)` for a named block and `None` for an unnamed block.
+- Use `generic::get_item_raw` to read a field with its usual overrides. To read
+  every machine layout declaration in order, look up its key in
+  `generic::Config.0`. A single unnamed block is a `Struct`. Repeated layout
+  blocks form a `Map`.
 - A value such as `rydberg_gate: 0.00012345678901234567` needs more precision
   than playback supports. The parser keeps the original decimal text. If you
   match `parser::ConfigItem` or `generic::ConfigItem` exhaustively, add a

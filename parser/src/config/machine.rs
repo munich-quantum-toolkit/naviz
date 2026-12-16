@@ -95,6 +95,7 @@ fn named_items<T: TryFrom<Config, Error = Error>>(
 /// Keep named and anonymous blocks in declaration order.
 fn blocks(config: &mut Config, key: &'static str) -> Result<Vec<(Option<Value>, Config)>, Error> {
     match config.0.remove(key) {
+        Some(ConfigItem::Struct(group)) => Ok(vec![(None, group)]),
         Some(ConfigItem::Map(blocks)) => Ok(blocks),
         None => Ok(Vec::new()),
         _ => Err(ErrorKind::WrongType(key).into()),
