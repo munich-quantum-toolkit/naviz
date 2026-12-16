@@ -10,6 +10,7 @@ use itertools::Itertools;
 pub enum ErrorKind {
     MissingField(&'static str),
     WrongType(&'static str),
+    Invalid(&'static str),
 }
 
 impl Display for ErrorKind {
@@ -17,6 +18,7 @@ impl Display for ErrorKind {
         match self {
             Self::MissingField(f) => write!(fmt, "missing field: {f}"),
             Self::WrongType(t) => write!(fmt, "wrong type: expected {t}"),
+            Self::Invalid(message) => fmt.write_str(message),
         }
     }
 }

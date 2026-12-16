@@ -3,7 +3,7 @@
 use std::ops::{Add, Mul};
 
 use crate::{
-    position::Position,
+    position::{AtomPosition, Position},
     timeline::{Duration, Time},
 };
 
@@ -384,6 +384,24 @@ impl ConstantJerkImpl<()> for ConstantJerkFixedAverageVelocity {
 
     fn v0(&self, (): (), _s_start: f32, _s_finish: f32) -> f32 {
         3. / 2.
+    }
+}
+
+impl InterpolationFunction<(), AtomPosition> for ConstantJerkFixedAverageVelocity {
+    fn interpolate(
+        &self,
+        time: Time,
+        (): (),
+        from: AtomPosition,
+        to: AtomPosition,
+    ) -> AtomPosition {
+        if time.0 == 0. {
+            return from;
+        }
+        let progress = f64::from(self.interpolate(time, (), 0., 1.));
+        let (x, y) = from.coordinates();
+        let (to_x, to_y) = to.coordinates();
+        AtomPosition::Interpolated(x + (to_x - x) * progress, y + (to_y - y) * progress)
     }
 }
 

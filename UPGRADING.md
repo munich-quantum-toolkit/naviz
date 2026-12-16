@@ -26,6 +26,24 @@ In Python, pass the contents of the native program to `export_video` as
 In Rust, remove the `naviz-import` dependency. Pass native program bytes as
 `Some(bytes)` in `InitOptions::input` in place of `Some((None, bytes))`.
 
+### Rust configuration parser
+
+`naviz-parser` now reads trap array pairs and preserves compiler calibration
+values that exceed the playback range. These changes affect Rust code that
+inspects individual configuration items.
+
+- A machine file can declare a pair as `array_pair 0 { ... }` or omit its ID
+  with `array_pair { ... }`. When reading `generic::ConfigItem::Map`, match
+  `Some(id)` for a named block and `None` for an unnamed block.
+- Use `generic::get_item_raw` to read a field with its usual overrides. To read
+  every machine layout declaration in order, look up its key in
+  `generic::Config.0`. A single unnamed block is a `Struct`. Repeated layout
+  blocks form a `Map`.
+- A value such as `rydberg_gate: 0.00012345678901234567` needs more precision
+  than playback supports. The parser keeps the original decimal text. If you
+  match `parser::ConfigItem` or `generic::ConfigItem` exhaustively, add a
+  `DecimalLiteral` arm for these values.
+
 <!-- Version links -->
 
 [unreleased]: https://github.com/munich-quantum-toolkit/naviz/compare/v0.3.2...HEAD

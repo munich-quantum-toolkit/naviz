@@ -31,7 +31,6 @@ jobs:
           organization: ${{ github.repository_owner }}
           project-type: other
           repository: ${{ github.event.repository.name }}
-          has-changelog-and-upgrade-guide: false
           synchronize-contribution-guide: false
           synchronize-gitignore: false
           synchronize-installation-guide: false

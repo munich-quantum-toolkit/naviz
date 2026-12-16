@@ -96,6 +96,46 @@ trap <id> {
 }
 ```
 
+### Trap arrays
+
+Use `storage` for storage arrays and `array_pair` for two arrays whose sites are
+paired at matching row and column indices. Each array has a unique nonnegative
+integer ID. An array pair may also have an integer ID, unique among pairs.
+Declaration order is significant for placement.
+
+```text
+storage {
+    array 0 { origin: (16, 8) rows: 1 columns: 4 spacing: (8, 8) }
+}
+array_pair {
+    array 1 { origin: (8, 40) rows: 1 columns: 1 spacing: (48, 16) }
+    array 2 { origin: (14, 40) rows: 1 columns: 1 spacing: (48, 16) }
+}
+zone interaction_area {
+    role: cz
+    from: (6, 36)
+    to: (18, 44)
+}
+native_gates { cz: true }
+```
+
+The position of site `(row, column)` is the origin plus
+`(column * spacing.x, row * spacing.y)`. The two arrays in a pair must have
+equal dimensions. Both spacings must be positive, even on a single row or
+column. MQT NAViz generates trap IDs of the form `trap<ID>_<row>_<column>` and a
+`global` rotation zone. The zone covers all arrays and individual traps. It
+extends one spacing beyond the last site of each array. When you use arrays,
+omit the explicit `global` zone. For layouts with only individual traps, declare
+each zone explicitly.
+
+A CZ zone gives the program a named operation target. The `native_gates` block
+tells the compiler which input gates it may use. A declaration may contain
+`cz: true`, `global: {ry}`, or `local: {rz}`. Omitted entries in a declaration
+allow no gates of that kind. Optional `aod`, `operation_duration`,
+`operation_fidelity`, and `qubit_spec` blocks record hardware properties.
+Playback uses `movement`, `time`, and `distance`. Compiler calibration values
+can have more decimal places than playback settings.
+
 ## Visual Configuration
 
 Visual configuration can be specified in a `.nastyle`-file. It contains the

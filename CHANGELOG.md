@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Read storage and paired trap arrays from `.namachine` files ([#711])
+  ([**@denialhaag**], [**@burgholzer**])
 - ✨ Add a four-atom MQT QMAP example with a global RY, a local RZ and two CZ
   gates ([#698]) ([**@denialhaag**], [**@burgholzer**])
 
@@ -34,8 +36,9 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 [unreleased]: https://github.com/munich-quantum-toolkit/naviz/compare/v0.3.2...HEAD
 [0.3.2]: https://github.com/munich-quantum-toolkit/naviz/releases/tag/v0.3.2
 
-<!-- PR links -->
+<!-- PR links (sorted by PR number in descending order) -->
 
+[#711]: https://github.com/munich-quantum-toolkit/naviz/pull/711
 [#698]: https://github.com/munich-quantum-toolkit/naviz/pull/698
 
 <!-- Contributor -->
