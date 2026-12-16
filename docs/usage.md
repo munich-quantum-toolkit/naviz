@@ -26,9 +26,6 @@ directory and run `uv run generate.py`. The architecture declares global RY,
 local RZ and CZ as its native gates. The script places atoms 0, 2, 1 and 3 from
 left to right and writes the program and machine files.
 
-MQT NAViz supports the `ry`, `rz` and `cz` instructions used in this example.
-Some circuits produce a `u` instruction, which MQT NAViz cannot play.
-
 ```{literalinclude} ../animator/examples/qmap/generate.py
 :language: python
 :start-at: from pathlib import Path

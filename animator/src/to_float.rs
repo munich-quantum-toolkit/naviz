@@ -8,6 +8,10 @@ pub(crate) trait ToFloat {
     fn f64(self) -> f64;
 }
 
+/// Converts a `Fraction` to a float.
+///
+/// For [`f32`], falls back to parsing the string representation if [`TryInto`]
+/// fails. For [`f64`], converts finite values directly from the ratio.
 impl ToFloat for Fraction {
     fn f32(self) -> f32 {
         self.try_into().unwrap_or_else(|_| {
