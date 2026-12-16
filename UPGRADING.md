@@ -8,10 +8,10 @@ of changes including minor and patch releases, please refer to the
 
 ### Native MQT QMAP programs
 
-MQT NAViz 0.4 requires a version 1 `.na-architecture.json` file. Older machine
-files are incompatible. Open the architecture you passed to MQT QMAP and the
-resulting `.naviz` program. For a saved `.na` mapping from the MQT QMAP NALAC
-compiler, use **File → Import** in [MQT NAViz 0.3.2].
+MQT NAViz 0.4 requires a version 1 JSON architecture file. Older machine files
+are incompatible. Open the architecture you passed to MQT QMAP and the resulting
+`.naviz` program. For a saved `.na` mapping from the MQT QMAP NALAC compiler,
+use **File → Import** in [MQT NAViz 0.3.2].
 
 In Python, pass the contents of the native program to `export_video` as
 `input_data`. Remove calls to `default_import_settings` and omit the
@@ -23,8 +23,8 @@ In Rust, remove the `naviz-import` dependency. Pass native program bytes as
 ### Rust configuration parser
 
 The configuration lexer and parser now handle styles only. Pass architecture
-bytes to `MachineConfig::from_json`. The repository strips the full
-`.na-architecture.json` suffix from machine IDs.
+bytes to `MachineConfig::from_json`. The repository uses the file stem as the
+machine ID. For example, `lab.v2.json` has the ID `lab.v2`.
 
 <!-- Version links -->
 

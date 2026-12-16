@@ -2,7 +2,7 @@
 
 ## Standalone Application
 
-Choose **Machines → Open** to load the `.na-architecture.json` file, then
+Choose **Machines → Open** to load the architecture file (`.json`), then
 **File → Open** to load the matching `.naviz` program. Playback starts
 automatically. Use the progress bar to pause or move through the animation, and
 **Styles** to change its appearance. See {doc}`file_format` for the file
@@ -10,11 +10,9 @@ formats.
 
 ### Visualize a circuit from MQT QMAP
 
-Download the
-{download}`machine <../animator/examples/qmap/rotation.na-architecture.json>`
-and the
-{download}`four-atom program <../animator/examples/qmap/rotation.naviz>`. Open
-the machine first, then the program.
+Download the {download}`machine <../animator/examples/qmap/rotation.json>` and
+the {download}`four-atom program <../animator/examples/qmap/rotation.naviz>`.
+Open the machine first, then the program.
 
 Atoms 0 and 1 move into the entanglement zone for a CZ gate. Atom 0 stays there
 while a global RY rotates all four atoms. A local RZ rotates atom 2, which then
@@ -42,7 +40,7 @@ from pathlib import Path
 from mqt.naviz import Repository, export_video
 
 program = Path("rotation.naviz").read_text(encoding="utf-8")
-machine = Path("rotation.na-architecture.json").read_text(encoding="utf-8")
+machine = Path("rotation.json").read_text(encoding="utf-8")
 style = Repository.styles().get("tum")
 export_video(program, "rotation.mp4", (1920, 1080), 60, machine, style)
 ```

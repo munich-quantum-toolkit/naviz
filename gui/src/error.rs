@@ -98,7 +98,7 @@ impl Error {
             Self::LegacyInstructions => {
                 "Use File → Import in MQT NAViz 0.3.2 to replay this mapping. \
                 For a new mapping, compile the circuit with the MQT QMAP zoned compiler \
-                and open the .naviz program and its matching .na-architecture.json file."
+                and open the .naviz program and its matching architecture file (.json)."
                     .into()
             }
             Self::FileOpen(InputType::Config(format, config_error)) => {

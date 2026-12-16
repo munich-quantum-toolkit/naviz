@@ -25,11 +25,11 @@
 ## Machine Configuration
 
 MQT NAViz reads version 1 neutral-atom architectures from JSON files. The
-machine ID is the filename without `.na-architecture.json`. For example,
-`rotation.na-architecture.json` has the ID `rotation`. The `name` field sets the
-display name. MQT QMAP can compile a circuit using this same file.
+machine ID is the filename without `.json`. For example, `rotation.json` has the
+ID `rotation`. The `name` field sets the display name. MQT QMAP can compile a
+circuit using this same file.
 
-```{literalinclude} ../animator/examples/qmap/rotation.na-architecture.json
+```{literalinclude} ../animator/examples/qmap/rotation.json
 :language: json
 ```
 

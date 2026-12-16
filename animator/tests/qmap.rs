@@ -9,7 +9,7 @@ use naviz_parser::{
 };
 use naviz_repository::Repository;
 
-const MACHINE: &str = include_str!("../examples/qmap/rotation.na-architecture.json");
+const MACHINE: &str = include_str!("../examples/qmap/rotation.json");
 
 fn style() -> VisualConfig {
     Repository::empty()

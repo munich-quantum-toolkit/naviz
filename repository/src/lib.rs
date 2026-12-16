@@ -27,9 +27,6 @@ static BUNDLED_STYLES: Dir = include_dir!("$CARGO_MANIFEST_DIR/configs/styles");
 const MACHINES_SUBDIR: &str = "machines";
 const STYLES_SUBDIR: &str = "styles";
 
-/// File name suffix for a neutral-atom architecture.
-pub const MACHINE_SUFFIX: &str = ".na-architecture.json";
-
 /// A configuration stored in the repository.
 pub trait RepositoryConfig: Sized {
     /// Decode the configuration from its file contents.
@@ -54,22 +51,17 @@ impl RepositoryConfig for VisualConfig {
     }
 }
 
-fn config_suffix(subdir: &str) -> &'static str {
+fn config_extension(subdir: &str) -> &'static str {
     if subdir == MACHINES_SUBDIR {
-        MACHINE_SUFFIX
+        "json"
     } else {
-        ".nastyle"
+        "nastyle"
     }
 }
 
 fn config_id(path: &Path) -> Result<String> {
-    let name = path
-        .file_name()
+    path.file_stem()
         .and_then(|s| s.to_str())
-        .ok_or(Error::IdError)?;
-    name.strip_suffix(MACHINE_SUFFIX)
-        .or_else(|| name.strip_suffix(".nastyle"))
-        .filter(|id| !id.is_empty())
         .map(str::to_owned)
         .ok_or(Error::IdError)
 }
@@ -168,7 +160,11 @@ impl Repository {
                 .read_dir()
                 .map_err(Error::IoError)?
                 .filter_map(|entry| entry.ok().map(|e| e.path()))
-                .filter(|p| p.is_file() && p.to_string_lossy().ends_with(config_suffix(subdir)))
+                .filter(|p| {
+                    p.is_file()
+                        && p.extension()
+                            .is_some_and(|ext| ext == config_extension(subdir))
+                })
                 .map(|p| RepositoryEntry::new_with_id(&p, RepositorySource::UserDir(p.clone()))),
         )?;
         Ok(self)
@@ -198,7 +194,10 @@ impl Repository {
         }
 
         let id = config_id(file)?;
-        if !file.to_string_lossy().ends_with(config_suffix(subdir)) {
+        if file
+            .extension()
+            .is_none_or(|ext| ext != config_extension(subdir))
+        {
             return Err(Error::IdError);
         }
         let bytes = fs::read(file).map_err(Error::IoError)?;
@@ -313,7 +312,7 @@ impl RepositoryEntry {
     /// Will extract the name from the `source`.
     fn new(path: &Path, source: RepositorySource) -> Result<Self> {
         let bytes = source.contents()?;
-        let name = if path.to_string_lossy().ends_with(MACHINE_SUFFIX) {
+        let name = if path.extension().is_some_and(|ext| ext == "json") {
             MachineConfig::name_from_json(&bytes).map_err(Error::ConfigReadError)?
         } else {
             VisualConfig::from_bytes(&bytes)?.name
@@ -380,12 +379,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn architecture_id_uses_the_full_suffix() {
-        assert_eq!(
-            config_id(Path::new("lab.v2.na-architecture.json")).unwrap(),
-            "lab.v2"
-        );
-        assert!(config_id(Path::new("notes.json")).is_err());
+    fn import_json_architecture() {
+        reset_temp_dir();
+        let dir = create_temp_dir();
+        let file = dir.path().join("lab.v2.json");
+        let mut repo = Repository::empty();
+
+        fs::write(&file, br#"{"name":"unrelated"}"#).unwrap();
+        assert!(repo.import_machine_to_user_dir(&file).is_err());
+        assert!(!repo.has("lab.v2"));
+
+        fs::write(&file, include_bytes!("../configs/machines/example.json")).unwrap();
+        repo.import_machine_to_user_dir(&file).unwrap();
+        let reloaded = Repository::empty().user_dir_machines().unwrap();
+        assert!(reloaded.get::<MachineConfig>("lab.v2").unwrap().is_ok());
     }
 
     /// Check if all bundled machines can be loaded and parsed successfully.

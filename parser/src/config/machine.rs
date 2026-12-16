@@ -331,7 +331,7 @@ mod test {
     use super::*;
     use serde_json::{json, Value};
 
-    const EXAMPLE: &[u8] = include_bytes!("../../rsc/test/example.na-architecture.json");
+    const EXAMPLE: &[u8] = include_bytes!("../../rsc/test/example.json");
 
     fn parse_machine(value: &Value) -> Result<MachineConfig, Error> {
         MachineConfig::from_json(&serde_json::to_vec(value).unwrap())

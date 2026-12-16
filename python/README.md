@@ -35,7 +35,7 @@ from pathlib import Path
 from mqt.naviz import Repository, export_video
 
 program = Path("rotation.naviz").read_text(encoding="utf-8")
-machine = Path("rotation.na-architecture.json").read_text(encoding="utf-8")
+machine = Path("rotation.json").read_text(encoding="utf-8")
 style = Repository.styles().get("tum")
 export_video(program, "rotation.mp4", (1920, 1080), 60, machine, style)
 ```
