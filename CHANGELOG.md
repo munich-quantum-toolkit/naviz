@@ -24,8 +24,6 @@ releases may include breaking changes.
 
 ### Fixed
 
-- 🐛 Include CZ pairs at the interaction radius and keep zones in a stable order
-  across video exports ([#711]) ([**@denialhaag**], [**@burgholzer**])
 - 🐛 Enable graphics backends for video export from the standalone Python wheel
   ([#698]) ([**@denialhaag**], [**@burgholzer**])
 
