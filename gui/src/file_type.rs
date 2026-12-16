@@ -19,7 +19,13 @@ impl FileType {
         if extension.eq_ignore_ascii_case("na") {
             return Err(Error::LegacyInstructions);
         }
-        Ok([Self::Instructions, Self::Machine, Self::Style]
+        if path.file_name().is_some_and(|name| {
+            name.to_string_lossy()
+                .ends_with(naviz_repository::MACHINE_SUFFIX)
+        }) {
+            return Ok(Some(Self::Machine));
+        }
+        Ok([Self::Instructions, Self::Style]
             .into_iter()
             .find(|ty| ty.extensions().contains(&extension)))
     }
@@ -37,14 +43,14 @@ impl FileFilter for FileType {
     fn name(&self) -> &'static str {
         match self {
             FileType::Instructions => "NAViz instructions",
-            FileType::Machine => "NAViz machine",
+            FileType::Machine => "Neutral-atom architecture (*.na-architecture.json)",
             FileType::Style => "NAViz style",
         }
     }
     fn extensions(&self) -> &'static [&'static str] {
         match self {
             FileType::Instructions => &["naviz"],
-            FileType::Machine => &["namachine"],
+            FileType::Machine => &["json"],
             FileType::Style => &["nastyle"],
         }
     }
@@ -63,7 +69,8 @@ mod test {
         }
         for (name, expected) in [
             ("rotation.naviz", Some(FileType::Instructions)),
-            ("rotation.namachine", Some(FileType::Machine)),
+            ("rotation.na-architecture.json", Some(FileType::Machine)),
+            ("unrelated.json", None),
             ("tum.nastyle", Some(FileType::Style)),
             ("notes.txt", None),
         ] {

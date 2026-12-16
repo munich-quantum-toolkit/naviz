@@ -98,7 +98,7 @@ impl Error {
             Self::LegacyInstructions => {
                 "Use File → Import in MQT NAViz 0.3.2 to replay this mapping. \
                 For a new mapping, compile the circuit with the MQT QMAP zoned compiler \
-                and open the .naviz program and its matching .namachine file."
+                and open the .naviz program and its matching .na-architecture.json file."
                     .into()
             }
             Self::FileOpen(InputType::Config(format, config_error)) => {
@@ -168,8 +168,7 @@ fn format_config_error(format: &ConfigFormat, error: &ConfigError) -> String {
             format!(
                 "Failed to process {file_type} file content.\n\n\
                 {config_error}\n\n\
-                The file syntax is correct, but the content validation failed.\n\
-                Please check that all required fields are present and have valid values."
+                Check the syntax, required fields and values."
             )
         }
     }
@@ -332,8 +331,7 @@ fn format_repository_error(error: &RepositoryError, config_format: &ConfigFormat
                 RErr::ConfigReadError(cfg_err) => format!(
                     "Imported {item_type} file has invalid semantic content.\n\n\
                     Validation error: {cfg_err}\n\
-                    The syntax was correct but values failed validation.\n\
-                    Check that required fields exist and values are within allowed ranges."
+                    Check the syntax, required fields and values."
                 ),
                 RErr::IdError => format!(
                     "Imported {item_type} contains invalid or duplicate identifiers.\n\n\

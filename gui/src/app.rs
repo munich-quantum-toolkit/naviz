@@ -425,27 +425,7 @@ impl AppState {
 
     /// Set the current machine to the one specified in `data`.
     pub fn set_machine_manually(&mut self, data: &[u8]) -> Result<()> {
-        let machine = str::from_utf8(data).map_err(|e| {
-            Error::FileOpen(InputType::Config(
-                ConfigFormat::Machine,
-                ConfigError::UTF8(e),
-            ))
-        })?;
-        let machine = naviz_parser::config::lexer::lex(machine).map_err(|e| {
-            let loc = ErrorLocation::from_offset(machine, e.offset());
-            Error::FileOpen(InputType::Config(
-                ConfigFormat::Machine,
-                ConfigError::Lex(e.into_inner(), Some(loc)),
-            ))
-        })?;
-        let machine = naviz_parser::config::parser::parse(&machine).map_err(|e| {
-            Error::FileOpen(InputType::Config(
-                ConfigFormat::Machine,
-                ConfigError::Parse(e.into_inner(), None),
-            ))
-        })?;
-        let machine: naviz_parser::config::generic::Config = machine.into();
-        let machine: MachineConfig = machine.try_into().map_err(|e| {
+        let machine = MachineConfig::from_json(data).map_err(|e| {
             Error::FileOpen(InputType::Config(
                 ConfigFormat::Machine,
                 ConfigError::Convert(e),

@@ -4,7 +4,7 @@
 #[cfg(test)]
 use std::cell::RefCell;
 use std::{
-    borrow::{Borrow, Cow},
+    borrow::Cow,
     collections::HashMap,
     fs,
     hash::Hash,
@@ -15,7 +15,7 @@ use std::{
 use directories::ProjectDirs;
 use error::{Error, Result};
 use include_dir::{include_dir, Dir};
-use naviz_parser::config::{generic::Config, machine::MachineConfig, visual::VisualConfig};
+use naviz_parser::config::{machine::MachineConfig, visual::VisualConfig};
 #[cfg(test)]
 use tempfile::TempDir;
 
@@ -26,6 +26,53 @@ static BUNDLED_STYLES: Dir = include_dir!("$CARGO_MANIFEST_DIR/configs/styles");
 
 const MACHINES_SUBDIR: &str = "machines";
 const STYLES_SUBDIR: &str = "styles";
+
+/// File name suffix for a neutral-atom architecture.
+pub const MACHINE_SUFFIX: &str = ".na-architecture.json";
+
+/// A configuration stored in the repository.
+pub trait RepositoryConfig: Sized {
+    /// Decode the configuration from its file contents.
+    fn from_bytes(bytes: &[u8]) -> Result<Self>;
+}
+
+impl RepositoryConfig for MachineConfig {
+    fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        Self::from_json(bytes).map_err(Error::ConfigReadError)
+    }
+}
+
+impl RepositoryConfig for VisualConfig {
+    fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        let config =
+            naviz_parser::config::lexer::lex(std::str::from_utf8(bytes).map_err(Error::UTF8Error)?)
+                .map_err(Error::lex_error)?;
+        let config = naviz_parser::config::parser::parse(&config).map_err(Error::parse_error)?;
+        naviz_parser::config::generic::Config::from(config)
+            .try_into()
+            .map_err(Error::ConfigReadError)
+    }
+}
+
+fn config_suffix(subdir: &str) -> &'static str {
+    if subdir == MACHINES_SUBDIR {
+        MACHINE_SUFFIX
+    } else {
+        ".nastyle"
+    }
+}
+
+fn config_id(path: &Path) -> Result<String> {
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or(Error::IdError)?;
+    name.strip_suffix(MACHINE_SUFFIX)
+        .or_else(|| name.strip_suffix(".nastyle"))
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .ok_or(Error::IdError)
+}
 
 /// A repository of config files.
 pub struct Repository(HashMap<String, RepositoryEntry>);
@@ -71,14 +118,7 @@ impl Repository {
         self.0 = insert_results(
             self.0,
             bundled.files().map(|f| {
-                RepositoryEntry::new_with_id(
-                    f.path()
-                        .file_stem()
-                        .ok_or(Error::IdError)?
-                        .to_string_lossy()
-                        .into_owned(),
-                    RepositorySource::Bundled(f.contents()),
-                )
+                RepositoryEntry::new_with_id(f.path(), RepositorySource::Bundled(f.contents()))
             }),
         )?;
         Ok(self)
@@ -127,26 +167,9 @@ impl Repository {
             Self::user_dir(subdir)?
                 .read_dir()
                 .map_err(Error::IoError)?
-                .filter_map(|x| {
-                    if let Ok(x) = x {
-                        if x.path().is_file() {
-                            Some(x.path())
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                })
-                .map(|p| {
-                    RepositoryEntry::new_with_id(
-                        p.file_stem()
-                            .ok_or(Error::IdError)?
-                            .to_string_lossy()
-                            .into_owned(),
-                        RepositorySource::UserDir(p),
-                    )
-                }),
+                .filter_map(|entry| entry.ok().map(|e| e.path()))
+                .filter(|p| p.is_file() && p.to_string_lossy().ends_with(config_suffix(subdir)))
+                .map(|p| RepositoryEntry::new_with_id(&p, RepositorySource::UserDir(p.clone()))),
         )?;
         Ok(self)
     }
@@ -165,7 +188,7 @@ impl Repository {
     /// Will validate that the config can be parsed into a valid `C`.
     fn import_to_user_dir<C>(&mut self, subdir: &str, file: &Path) -> Result<()>
     where
-        Config: TryInto<C, Error = naviz_parser::config::error::Error>,
+        C: RepositoryConfig,
     {
         if !file.is_file() {
             return Err(Error::IoError(std::io::Error::new(
@@ -174,18 +197,12 @@ impl Repository {
             )));
         }
 
-        let id = file
-            .file_stem()
-            .ok_or(Error::IdError)?
-            .to_string_lossy()
-            .into_owned();
-        // Create temporary entry with the source path to check if the config is valid
-        let entry = RepositoryEntry::new(RepositorySource::UserDir(file.to_owned()))?;
-        // Ensure the config is valid (i.e., can be parsed correctly)
-        entry
-            .contents_as_config()?
-            .try_into()
-            .map_err(Error::ConfigReadError)?;
+        let id = config_id(file)?;
+        if !file.to_string_lossy().ends_with(config_suffix(subdir)) {
+            return Err(Error::IdError);
+        }
+        let bytes = fs::read(file).map_err(Error::IoError)?;
+        C::from_bytes(&bytes)?;
 
         // Import: Copy to target path
         let target_path = Self::user_dir(subdir)?.join(file.file_name().unwrap());
@@ -194,7 +211,7 @@ impl Repository {
         self.0.insert(
             id,
             // New repository entry with correct target path
-            RepositoryEntry::new(RepositorySource::UserDir(target_path))?,
+            RepositoryEntry::new(file, RepositorySource::UserDir(target_path))?,
         );
 
         Ok(())
@@ -250,7 +267,7 @@ impl Repository {
         self.0.get(id).map(|e| e.contents())
     }
 
-    /// Tries to get the contents of the entry with the passed `id` as some [Config].
+    /// Tries to get the contents of the entry with the passed `id` as a machine or style.
     ///
     /// Returns:
     /// - `None`: No entry with the passed `id` exists
@@ -258,29 +275,19 @@ impl Repository {
     /// - `Some(Ok)`: The config of the found entry
     pub fn get<C>(&self, id: &str) -> Option<Result<C>>
     where
-        Config: TryInto<C, Error = naviz_parser::config::error::Error>,
+        C: RepositoryConfig,
     {
-        self.0.get(id).map(|e| {
-            e.contents_as_config()?
-                .try_into()
-                .map_err(Error::ConfigReadError)
-        })
+        self.0.get(id).map(|e| C::from_bytes(&e.contents()?))
     }
 
     /// Try to get any config from this repository
     pub fn try_get_any<C>(&self) -> Option<(&str, C)>
     where
-        Config: TryInto<C>,
+        C: RepositoryConfig,
     {
-        self.0
-            .iter()
-            .filter_map(|(id, entry)| {
-                Some((
-                    id.as_str(),
-                    entry.contents_as_config().ok()?.try_into().ok()?,
-                ))
-            })
-            .next()
+        self.0.iter().find_map(|(id, entry)| {
+            Some((id.as_str(), C::from_bytes(&entry.contents().ok()?).ok()?))
+        })
     }
 }
 
@@ -298,17 +305,20 @@ impl RepositoryEntry {
     /// Creates a new [RepositoryEntry] from the passed `source`.
     /// Will also return the `id` for usage as a [HashMap]-entry.
     /// Will extract the name from the `source`.
-    fn new_with_id(id: String, source: RepositorySource) -> Result<(String, Self)> {
-        Ok((id, Self::new(source)?))
+    fn new_with_id(path: &Path, source: RepositorySource) -> Result<(String, Self)> {
+        Ok((config_id(path)?, Self::new(path, source)?))
     }
 
     /// Creates a new [RepositoryEntry] from the passed `source`.
     /// Will extract the name from the `source`.
-    fn new(source: RepositorySource) -> Result<Self> {
-        Ok(Self {
-            name: source.name()?,
-            source,
-        })
+    fn new(path: &Path, source: RepositorySource) -> Result<Self> {
+        let bytes = source.contents()?;
+        let name = if path.to_string_lossy().ends_with(MACHINE_SUFFIX) {
+            MachineConfig::name_from_json(&bytes).map_err(Error::ConfigReadError)?
+        } else {
+            VisualConfig::from_bytes(&bytes)?.name
+        };
+        Ok(Self { name, source })
     }
 
     /// The name of this [RepositoryEntry]
@@ -319,11 +329,6 @@ impl RepositoryEntry {
     /// The contents of this [RepositoryEntry]
     pub fn contents<'a>(&'a self) -> Result<Cow<'a, [u8]>> {
         self.source.contents()
-    }
-
-    /// The name of this [RepositoryEntry] as a [Config]
-    pub fn contents_as_config(&self) -> Result<Config> {
-        self.source.contents_as_config()
     }
 }
 
@@ -336,23 +341,12 @@ enum RepositorySource {
 }
 
 impl RepositorySource {
-    /// Extract the config-name from this [RepositorySource]
-    pub fn name(&self) -> Result<String> {
-        naviz_parser::config::generic::get_item(&mut self.contents_as_config()?, "name")
-            .map_err(Error::ConfigReadError)
-    }
-
     /// Read the contents of this [RepositorySource]
     pub fn contents<'a>(&'a self) -> Result<Cow<'a, [u8]>> {
         Ok(match self {
             Self::Bundled(c) => Cow::Borrowed(c),
             Self::UserDir(p) => fs::read(p).map(Cow::Owned).map_err(Error::IoError)?,
         })
-    }
-
-    /// Get the contents of this [RepositorySource] as a [Config]
-    pub fn contents_as_config(&self) -> Result<Config> {
-        config_from_bytes(self.contents()?.borrow())
     }
 
     /// Check whether a [RepositoryEntry] from this [RepositorySource] can be removed.
@@ -362,15 +356,6 @@ impl RepositorySource {
             Self::UserDir(_) => true,
         }
     }
-}
-
-/// Try to parse a [Config] from the passed `bytes`
-pub fn config_from_bytes(bytes: &[u8]) -> Result<Config> {
-    let config =
-        naviz_parser::config::lexer::lex(std::str::from_utf8(bytes).map_err(Error::UTF8Error)?)
-            .map_err(Error::lex_error)?;
-    let config = naviz_parser::config::parser::parse(&config).map_err(Error::parse_error)?;
-    Ok(config.into())
 }
 
 /// Insert an [Iterator] of [Result]s into the `target` [HashMap].
@@ -394,6 +379,15 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn architecture_id_uses_the_full_suffix() {
+        assert_eq!(
+            config_id(Path::new("lab.v2.na-architecture.json")).unwrap(),
+            "lab.v2"
+        );
+        assert!(config_id(Path::new("notes.json")).is_err());
+    }
+
     /// Check if all bundled machines can be loaded and parsed successfully.
     #[test]
     fn bundled_machines() {
@@ -401,6 +395,7 @@ mod tests {
             .bundled_machines()
             .expect("Failed to load bundled machines");
 
+        assert!(machines.has("example"));
         for (id, name, _) in machines.list() {
             machines
                 .get::<MachineConfig>(id)
@@ -458,14 +453,7 @@ mod tests {
 
             // Check if imported config exists in repo
             assert!(
-                repo.has(
-                    config
-                        .path()
-                        .file_stem()
-                        .expect("Failed to get id from filename")
-                        .to_string_lossy()
-                        .borrow()
-                ),
+                repo.has(&config_id(&config.path()).unwrap()),
                 "Imported config does not exist in repository"
             );
 
@@ -597,10 +585,7 @@ mod tests {
 
         for config in configs {
             let path = config.path();
-            let id = path
-                .file_stem()
-                .expect("Failed to get id from filename")
-                .to_string_lossy();
+            let id = config_id(&path).unwrap();
 
             // sanity-check: repository should contain the config
             assert!(
