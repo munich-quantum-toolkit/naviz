@@ -12,10 +12,15 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Read storage and paired trap arrays from `.namachine` files ([#711])
+- ✨ Read storage and paired trap arrays from `.json` files ([#711])
   ([**@denialhaag**], [**@burgholzer**])
 - ✨ Add a four-atom MQT QMAP example with a global RY, a local RZ and two CZ
   gates ([#698]) ([**@denialhaag**], [**@burgholzer**])
+
+### Changed
+
+- 💥 Open the same JSON architecture file used by the MQT QMAP zoned compilers
+  ([#714]) ([**@denialhaag**])
 
 ### Removed
 
@@ -38,6 +43,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#714]: https://github.com/munich-quantum-toolkit/naviz/pull/714
 [#711]: https://github.com/munich-quantum-toolkit/naviz/pull/711
 [#698]: https://github.com/munich-quantum-toolkit/naviz/pull/698
 

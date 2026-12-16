@@ -37,14 +37,14 @@ impl FileFilter for FileType {
     fn name(&self) -> &'static str {
         match self {
             FileType::Instructions => "NAViz instructions",
-            FileType::Machine => "NAViz machine",
+            FileType::Machine => "Neutral-atom architecture",
             FileType::Style => "NAViz style",
         }
     }
     fn extensions(&self) -> &'static [&'static str] {
         match self {
             FileType::Instructions => &["naviz"],
-            FileType::Machine => &["namachine"],
+            FileType::Machine => &["json"],
             FileType::Style => &["nastyle"],
         }
     }
@@ -63,7 +63,8 @@ mod test {
         }
         for (name, expected) in [
             ("rotation.naviz", Some(FileType::Instructions)),
-            ("rotation.namachine", Some(FileType::Machine)),
+            ("rotation.json", Some(FileType::Machine)),
+            ("lab.v2.json", Some(FileType::Machine)),
             ("tum.nastyle", Some(FileType::Style)),
             ("notes.txt", None),
         ] {

@@ -92,14 +92,8 @@ pub mod pynaviz {
             .map_err(|_| ParseError::new_err("Failed to convert input to instructions"))?;
 
         // Machine config
-        let machine = naviz_parser::config::lexer::lex(machine)
-            .map_err(|_| ParseError::new_err("Failed to lex machine"))?;
-        let machine = naviz_parser::config::parser::parse(&machine)
-            .map_err(|_| ParseError::new_err("Failed to parse machine"))?;
-        let machine: naviz_parser::config::generic::Config = machine.into();
-        let machine: MachineConfig = machine
-            .try_into()
-            .map_err(|_| ParseError::new_err("Failed to convert machine to config"))?;
+        let machine = MachineConfig::from_json(machine.as_bytes())
+            .map_err(|e| ParseError::new_err(format!("Invalid neutral-atom architecture: {e}")))?;
 
         // Visual config
         let style = naviz_parser::config::lexer::lex(style)

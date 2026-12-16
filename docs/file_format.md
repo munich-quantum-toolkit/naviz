@@ -24,117 +24,49 @@
 
 ## Machine Configuration
 
-Configuration parameters for the machine are set in a `.namachine`-file. The
-file-name will be the machine-id. It contains multiple configuration-blocks:
+MQT NAViz reads version 1 neutral-atom architectures from JSON files. The
+machine ID is the filename without `.json`. For example, `rotation.json` has the
+ID `rotation`. The `name` field sets the display name. MQT QMAP can compile a
+circuit using this same file.
 
-### Display-name
-
-A human-readable name for the machine can be set in the `name`-field.
-
-```text
-name: <string> // Name of the machine
+```{literalinclude} ../animator/examples/qmap/rotation.json
+:language: json
 ```
 
-### Movement Speeds
+The following fields control playback.
 
-The maximum movement speed of the machine is specified in the `movement`-block.
-The machine will interpolate using constant jerk while respecting this
-`max_speed`.
+- `movement.max_speed` sets the maximum speed for moves with constant jerk.
+- `time` gives the durations of `load`, `store`, `ry`, `rz` and `cz`.
+- `distance.interaction` sets the inclusive interaction radius for CZ gates.
+- `time.unit` and `distance.unit` specify the units. MQT QMAP uses `us` and
+  `um`. Speed uses distance per unit of time.
 
-```text
-movement {
-    max_speed: <number>> // Max speed
-}
-```
-
-### Times
-
-The `time`-block allows setting the time of the operations.
-
-```text
-time {
-    load: <number> // Time to load an atom
-    store: <number> // Time to store an atom
-    ry: <number> // Time for ry-operation
-    rz: <number> // Time for rz-operation
-    cz: <number> // Time for cz-operation
-    unit: <string> // Displayed time-unit
-}
-```
-
-### Distances
-
-The `distance`-block allows specifying various distances.
-
-```text
-distance {
-    interaction: <number> // Interaction-radius for all operations that operate on nearby atoms
-    unit: <string> // Displayed distance-unit
-}
-```
-
-### Zones
-
-A zone can be defined with a `zone`-block. It should be given a unique ID and
-bounds.
-
-```text
-zone <id> {
-    from: <position> // First coordinate of rectangle
-    to: <position> // Second coordinate of rectangle
-}
-```
-
-### Static Traps
-
-A static trap can be defined with the `trap`-block. It should be given a
-position.
-
-```text
-trap <id> {
-    position: <position> // Position of the trap
-}
-```
+Each entry in `zones` gives a target `id` and inclusive bounds `from` and `to`.
+Each position is an `[x, y]` pair. A CZ targets atoms in the specified zones
+that have another targeted atom within the interaction radius.
 
 ### Trap arrays
 
-Use `storage` for storage arrays and `array_pair` for two arrays whose sites are
-paired at matching row and column indices. Each array has a unique nonnegative
-integer ID. An array pair may also have an integer ID, unique among pairs.
-Declaration order is significant for placement.
-
-```text
-storage {
-    array 0 { origin: (16, 8) rows: 1 columns: 4 spacing: (8, 8) }
-}
-array_pair {
-    array 1 { origin: (8, 40) rows: 1 columns: 1 spacing: (48, 16) }
-    array 2 { origin: (14, 40) rows: 1 columns: 1 spacing: (48, 16) }
-}
-zone interaction_area {
-    role: cz
-    from: (6, 36)
-    to: (18, 44)
-}
-native_gates { cz: true }
-```
+Use `storage` for storage arrays. Each entry in `array_pairs` contains two
+equally sized arrays. Sites at the same row and column form a pair. Array IDs
+must be unique nonnegative integers. Pair IDs are optional and must be unique
+when present. Array order affects placement in MQT QMAP.
 
 The position of site `(row, column)` is the origin plus
-`(column * spacing.x, row * spacing.y)`. The two arrays in a pair must have
-equal dimensions. Both spacings must be positive, even on a single row or
-column. MQT NAViz generates trap IDs of the form `trap<ID>_<row>_<column>` and a
-`global` rotation zone. The zone covers all arrays and individual traps. It
-extends one spacing beyond the last site of each array. When you use arrays,
-omit the explicit `global` zone. For layouts with only individual traps, declare
-each zone explicitly.
+`(column * spacing.x, row * spacing.y)`. Both spacings must be positive. MQT
+NAViz generates trap IDs of the form `trap<ID>_<row>_<column>` and a `global`
+rotation zone. The zone covers all arrays and individual traps. It extends one
+spacing beyond the last site of each array. Omit the explicit `global` zone when
+you use arrays.
 
-A CZ zone gives the program a named operation target. The `native_gates` block
-tells the compiler which input gates it may use. A declaration may contain
-`cz: true`, `global: {ry}`, or `local: {rz}`. Omitted entries in a declaration
-allow no gates of that kind. Optional `aod`, `operation_duration`,
-`operation_fidelity`, and `qubit_spec` blocks record hardware properties.
-Playback uses `movement`, `time`, and `distance`. Compiler calibration values
-can have more decimal places than playback settings.
+For playback you can also list individual traps in `traps`, for example
+`[{"id": "trap0", "position": [0, 0]}]`. If the file contains only individual
+traps, declare each zone explicitly. MQT QMAP's zoned compilers require arrays
+and zones with `"role": "cz"`.
+
+MQT NAViz ignores compiler settings such as `native_gates`, `aods`,
+`operation_duration`, `operation_fidelity` and `qubit_spec`. Hardware
+calibration does not set playback times.
 
 ## Visual Configuration
 
