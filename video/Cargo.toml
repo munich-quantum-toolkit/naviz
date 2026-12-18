@@ -12,4 +12,4 @@ version = "0.5.1"
 [dependencies]
 naviz-animator = {workspace = true}
 naviz-renderer = {workspace = true}
-wgpu = "30"
+wgpu = "31"
