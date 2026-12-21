@@ -1,14 +1,13 @@
-name: Docker Web Build
-
-# This workflow builds the docker container for the web-version of naviz.
-# It builds both an `amd64` and `arm64` version.
-# The two images are combined into a single manifest following the docker docs:
-# https://docs.docker.com/build/ci/github-actions/multi-platform/#distribute-build-across-multiple-runners
+name: 🐳 Docker image
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
@@ -18,23 +17,28 @@ env:
 permissions: {}
 
 jobs:
-  build:
+  image:
+    name: Build and publish Docker image
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write # Needed to push the image to the GitHub container registry
     steps:
-      - name: Login to GitHub container registry
+      - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Set metadata (tag, label) for docker
+
+      - name: Generate Docker metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -43,14 +47,14 @@ jobs:
             type=sha,enable=${{ github.event_name == 'workflow_dispatch' }},prefix=git-
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-      - name: Build and push
+
+      - name: Build and push Docker image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            BUILDKIT_CONTEXT_KEEP_GIT_DIR=true
-          cache-from: type=gha,scope=${{ env.CACHE_KEY }}
-          cache-to: type=gha,scope=${{ env.CACHE_KEY }},mode=max
+          build-args: BUILDKIT_CONTEXT_KEEP_GIT_DIR=true
+          cache-from: type=gha,scope=${{ env.CACHE_KEY }},timeout=2m
+          cache-to: type=gha,scope=${{ env.CACHE_KEY }},mode=max,timeout=2m

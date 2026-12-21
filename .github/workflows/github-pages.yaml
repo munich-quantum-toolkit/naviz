@@ -1,15 +1,11 @@
 name: 📝 GitHub Pages
 
-# This workflow builds the latest web-version of naviz an publishes it to GitHub Pages.
-
 permissions: {}
 
 on:
   push:
     branches:
       - main
-  release:
-    types: [published]
   pull_request:
   merge_group:
   workflow_dispatch:
