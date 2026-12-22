@@ -104,13 +104,13 @@ impl ArchitectureConfig {
         }
         serde_json::from_slice::<Label>(bytes)
             .map(|label| label.name)
-            .map_err(|error| ErrorKind::Json(error.to_string()).into())
+            .map_err(|error| ErrorKind::InvalidArchitectureJson(error).into())
     }
 
     /// Read a neutral-atom architecture and expand its trap arrays.
     pub fn from_json(bytes: &[u8]) -> Result<Self, Error> {
         let file: ArchitectureFile =
-            serde_json::from_slice(bytes).map_err(|error| ErrorKind::Json(error.to_string()))?;
+            serde_json::from_slice(bytes).map_err(ErrorKind::InvalidArchitectureJson)?;
         if file.version != 1 {
             return Err(ErrorKind::Invalid("unsupported architecture version").into());
         }

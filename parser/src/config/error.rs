@@ -8,7 +8,7 @@ use itertools::Itertools;
 /// Used for config-parsing.
 #[derive(Debug)]
 pub enum ErrorKind {
-    Json(String),
+    InvalidArchitectureJson(serde_json::Error),
     MissingField(&'static str),
     WrongType(&'static str),
     Invalid(&'static str),
@@ -17,7 +17,7 @@ pub enum ErrorKind {
 impl Display for ErrorKind {
     fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Json(message) => fmt.write_str(message),
+            Self::InvalidArchitectureJson(error) => error.fmt(fmt),
             Self::MissingField(f) => write!(fmt, "missing field: {f}"),
             Self::WrongType(t) => write!(fmt, "wrong type: expected {t}"),
             Self::Invalid(message) => fmt.write_str(message),
