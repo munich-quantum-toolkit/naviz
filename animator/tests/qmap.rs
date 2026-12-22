@@ -9,7 +9,9 @@ use naviz_parser::{
 };
 use naviz_repository::Repository;
 
-const ARCHITECTURE: &str = include_str!("../examples/qmap/rotation.json");
+fn architecture() -> ArchitectureConfig {
+    ArchitectureConfig::from_json(include_bytes!("../examples/qmap/rotation.json")).unwrap()
+}
 
 fn style() -> VisualConfig {
     Repository::empty()
@@ -20,18 +22,17 @@ fn style() -> VisualConfig {
         .unwrap()
 }
 
-fn animate(architecture: &str, program: &str, style: VisualConfig) -> Animator {
+fn animate(architecture: &ArchitectureConfig, program: &str, style: VisualConfig) -> Animator {
     let tokens = lexer::lex(program).unwrap();
     let instructions = Instructions::new(parser::parse(&tokens).unwrap()).unwrap();
-    let architecture = ArchitectureConfig::from_json(architecture.as_bytes()).unwrap();
-    Animator::new(architecture, style, instructions)
+    Animator::from_architecture(architecture, style, instructions)
 }
 
 #[test]
 fn zoned_circuit_placement_and_gate_targets() {
     let tokens = lexer::lex(include_str!("../examples/qmap/rotation.naviz")).unwrap();
     let instructions = Instructions::new(parser::parse(&tokens).unwrap()).unwrap();
-    let architecture = ArchitectureConfig::from_json(ARCHITECTURE.as_bytes()).unwrap();
+    let architecture = architecture();
     let style = style();
     let animator = Animator::from_architecture(&architecture, style.clone(), instructions.clone());
     let config = animator.config();
@@ -92,6 +93,7 @@ fn zoned_circuit_placement_and_gate_targets() {
 fn pairs_at_interaction_boundary() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
+    let mut architecture = architecture();
     for (first, second, radius, expected) in [
         ("0, 0", "0.1, 0", "0.1", 2),
         ("0.2, 0", "0.8, 0", "0.6", 2),
@@ -104,11 +106,8 @@ fn pairs_at_interaction_boundary() {
         ("0, 0", "1, 5", "5.0990195135927845", 2),
     ] {
         let program = format!("atom ({first}) atom0\natom ({second}) atom1\n@+ cz global\n");
-        let text = ARCHITECTURE.replace(
-            r#""interaction": 10"#,
-            &format!(r#""interaction": {radius}"#),
-        );
-        let animator = animate(&text, &program, style.clone());
+        architecture.distance.interaction = radius.parse().unwrap();
+        let animator = animate(&architecture, &program, style.clone());
         let midpoint = (animator.duration() / 2).to_f32().unwrap();
         let targets = animator
             .state(midpoint.into())
@@ -124,7 +123,8 @@ fn pairs_at_interaction_boundary() {
 fn cz_at_end_of_decimal_move() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
-    let architecture = ARCHITECTURE.replace(r#""interaction": 10"#, r#""interaction": 0.6"#);
+    let mut architecture = architecture();
+    architecture.distance.interaction = "0.6".parse().unwrap();
     let program = "atom (0.2, 0) atom0\natom (0.1, 0) atom1\n@1 move (0.8, 0) atom1\n@+ cz global";
     let animator = animate(&architecture, program, style);
     // At max speed 30 the move takes 1.5 * 0.7 / 30 = 0.035 us.
@@ -142,7 +142,8 @@ fn cz_at_end_of_decimal_move() {
 fn cz_during_decimal_move() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
-    let architecture = ARCHITECTURE.replace(r#""interaction": 10"#, r#""interaction": 0.6"#);
+    let mut architecture = architecture();
+    architecture.distance.interaction = "0.6".parse().unwrap();
     // At the midpoint of the one-microsecond load, the moving atom is at x = 0.8.
     for (time, targets) in [("0.5", 2), ("0.51", 0)] {
         let program = format!(
@@ -165,12 +166,10 @@ fn cz_during_decimal_move() {
 fn rotation_zone_includes_its_decimal_boundary() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
-    let text = ARCHITECTURE.replace(
-        r#""zones": ["#,
-        r#""zones": [{"id":"narrow","from":[0,0],"to":[0.1,1]},"#,
-    );
-    let program = "atom (0.1, 0) atom0\natom (0.100000000000000001, 0) atom1\n@0 ry 0.5 narrow";
-    let animator = animate(&text, program, style);
+    let mut architecture = architecture();
+    architecture.zone.get_mut("global").unwrap().to.0 = "0.1".parse().unwrap();
+    let program = "atom (0.1, 0) atom0\natom (0.100000000000000001, 0) atom1\n@0 ry 0.5 global";
+    let animator = animate(&architecture, program, style);
     let atoms = animator.state(0.5.into()).atoms;
     assert!(atoms[0].size > resting_radius);
     assert_eq!(atoms[1].size, resting_radius);
