@@ -4,7 +4,7 @@ mod animator_adapter;
 mod app;
 mod aspect_panel;
 mod canvas;
-mod current_machine;
+mod current_architecture;
 mod error;
 mod errors;
 #[cfg(not(target_arch = "wasm32"))]

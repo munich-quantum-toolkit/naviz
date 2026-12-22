@@ -2,7 +2,7 @@ use std::ops::{Add, Mul};
 
 use crate::to_float::ToFloat;
 use fraction::{CheckedSub, DynaFraction, Fraction, One, Ratio, Sign, ToPrimitive};
-use naviz_parser::config::machine::ZoneConfig;
+use naviz_parser::config::architecture::ZoneConfig;
 
 /// Keyframes retain the coordinates declared by the program until a frame is interpolated.
 #[derive(Clone, Copy)]

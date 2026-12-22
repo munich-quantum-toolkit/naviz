@@ -1,7 +1,7 @@
 use fraction::ToPrimitive;
 use naviz_animator::animator::Animator;
 use naviz_parser::{
-    config::{machine::MachineConfig, visual::VisualConfig},
+    config::{architecture::ArchitectureConfig, visual::VisualConfig},
     input::{
         concrete::{Instructions, TimedInstruction},
         lexer, parser,
@@ -9,7 +9,7 @@ use naviz_parser::{
 };
 use naviz_repository::Repository;
 
-const MACHINE: &str = include_str!("../examples/qmap/rotation.json");
+const ARCHITECTURE: &str = include_str!("../examples/qmap/rotation.json");
 
 fn style() -> VisualConfig {
     Repository::empty()
@@ -20,20 +20,20 @@ fn style() -> VisualConfig {
         .unwrap()
 }
 
-fn animate(machine: &str, program: &str, style: VisualConfig) -> Animator {
+fn animate(architecture: &str, program: &str, style: VisualConfig) -> Animator {
     let tokens = lexer::lex(program).unwrap();
     let instructions = Instructions::new(parser::parse(&tokens).unwrap()).unwrap();
-    let machine = MachineConfig::from_json(machine.as_bytes()).unwrap();
-    Animator::new(machine, style, instructions)
+    let architecture = ArchitectureConfig::from_json(architecture.as_bytes()).unwrap();
+    Animator::new(architecture, style, instructions)
 }
 
 #[test]
 fn zoned_circuit_placement_and_gate_targets() {
     let tokens = lexer::lex(include_str!("../examples/qmap/rotation.naviz")).unwrap();
     let instructions = Instructions::new(parser::parse(&tokens).unwrap()).unwrap();
-    let machine = MachineConfig::from_json(MACHINE.as_bytes()).unwrap();
+    let architecture = ArchitectureConfig::from_json(ARCHITECTURE.as_bytes()).unwrap();
     let style = style();
-    let animator = Animator::from_machine(&machine, style.clone(), instructions.clone());
+    let animator = Animator::from_architecture(&architecture, style.clone(), instructions.clone());
     let config = animator.config();
     let zones = config
         .legend
@@ -65,15 +65,15 @@ fn zoned_circuit_placement_and_gate_targets() {
     // The compiler schedules each group relative to the end of the previous one.
     for (index, (_, _, group)) in instructions.instructions[0].1.iter().enumerate() {
         let (gate, duration) = match group.instructions.as_slice() {
-            [TimedInstruction::Cz { .. }] => ("CZ", machine.time.cz),
-            [TimedInstruction::Ry { .. }] => ("RY", machine.time.ry),
-            [TimedInstruction::Rz { .. }] => ("RZ", machine.time.rz),
+            [TimedInstruction::Cz { .. }] => ("CZ", architecture.time.cz),
+            [TimedInstruction::Ry { .. }] => ("RY", architecture.time.ry),
+            [TimedInstruction::Rz { .. }] => ("RZ", architecture.time.rz),
             _ => continue,
         };
         // Animate the preceding groups to find this gate's start after shuttling.
         let mut prefix = instructions.clone();
         prefix.instructions[0].1.truncate(index);
-        let start = Animator::from_machine(&machine, style.clone(), prefix).duration();
+        let start = Animator::from_architecture(&architecture, style.clone(), prefix).duration();
         let midpoint = (start + duration / 2).to_f32().unwrap();
         let frame = animator.state(midpoint.into());
         let mut targets: Vec<_> = frame
@@ -104,7 +104,7 @@ fn pairs_at_interaction_boundary() {
         ("0, 0", "1, 5", "5.0990195135927845", 2),
     ] {
         let program = format!("atom ({first}) atom0\natom ({second}) atom1\n@+ cz global\n");
-        let text = MACHINE.replace(
+        let text = ARCHITECTURE.replace(
             r#""interaction": 10"#,
             &format!(r#""interaction": {radius}"#),
         );
@@ -124,9 +124,9 @@ fn pairs_at_interaction_boundary() {
 fn cz_at_end_of_decimal_move() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
-    let machine = MACHINE.replace(r#""interaction": 10"#, r#""interaction": 0.6"#);
+    let architecture = ARCHITECTURE.replace(r#""interaction": 10"#, r#""interaction": 0.6"#);
     let program = "atom (0.2, 0) atom0\natom (0.1, 0) atom1\n@1 move (0.8, 0) atom1\n@+ cz global";
-    let animator = animate(&machine, program, style);
+    let animator = animate(&architecture, program, style);
     // At max speed 30 the move takes 1.5 * 0.7 / 30 = 0.035 us.
     assert!((animator.duration().to_f32().unwrap() - 2.035).abs() < 1e-6);
     let moving = &animator.state(1.0175.into()).atoms[1];
@@ -142,13 +142,13 @@ fn cz_at_end_of_decimal_move() {
 fn cz_during_decimal_move() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
-    let machine = MACHINE.replace(r#""interaction": 10"#, r#""interaction": 0.6"#);
+    let architecture = ARCHITECTURE.replace(r#""interaction": 10"#, r#""interaction": 0.6"#);
     // At the midpoint of the one-microsecond load, the moving atom is at x = 0.8.
     for (time, targets) in [("0.5", 2), ("0.51", 0)] {
         let program = format!(
             "atom (0.2, 0) atom0\natom (0.6, 0) atom1\n@0 load (1, 0) atom1\n@{time} cz global"
         );
-        let animator = animate(&machine, &program, style.clone());
+        let animator = animate(&architecture, &program, style.clone());
         assert_eq!(
             animator
                 .state(1.0.into())
@@ -165,7 +165,7 @@ fn cz_during_decimal_move() {
 fn rotation_zone_includes_its_decimal_boundary() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
-    let text = MACHINE.replace(
+    let text = ARCHITECTURE.replace(
         r#""zones": ["#,
         r#""zones": [{"id":"narrow","from":[0,0],"to":[0.1,1]},"#,
     );

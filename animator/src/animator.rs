@@ -3,7 +3,7 @@ use std::{borrow::Cow, collections::VecDeque, sync::Arc};
 use fraction::{ConstZero, Fraction};
 use naviz_parser::{
     config::{
-        machine::MachineConfig,
+        architecture::ArchitectureConfig,
         visual::{
             LeftRightPosition, OperationConfigConfigConfig, TopBottomPosition, VisualConfig,
             ZoneConfigConfig,
@@ -121,13 +121,17 @@ pub struct Animator {
 
 impl Animator {
     /// Creates the [Animator]: calculates the timelines and the [Config]
-    pub fn new(machine: MachineConfig, visual: VisualConfig, input: Instructions) -> Self {
-        Self::from_machine(&machine, visual, input)
+    pub fn new(
+        architecture: ArchitectureConfig,
+        visual: VisualConfig,
+        input: Instructions,
+    ) -> Self {
+        Self::from_architecture(&architecture, visual, input)
     }
 
-    /// Creates an animator without taking ownership of the machine.
-    pub fn from_machine(
-        machine: &MachineConfig,
+    /// Creates an animator without taking ownership of the architecture.
+    pub fn from_architecture(
+        architecture: &ArchitectureConfig,
         visual: VisualConfig,
         input: Instructions,
     ) -> Self {
@@ -190,14 +194,15 @@ impl Animator {
                 let invariable_duration = (!variable).then_some(()).and_then(|()| {
                     instructions
                         .iter()
-                        .map(|i| get_duration(i, &atoms, machine, start_time))
+                        .map(|i| get_duration(i, &atoms, architecture, start_time))
                         .max()
                 });
 
                 for instruction in instructions {
                     // Duration of the current instruction (or the group if not `variable`)
-                    let current_duration = invariable_duration
-                        .unwrap_or_else(|| get_duration(&instruction, &atoms, machine, start_time));
+                    let current_duration = invariable_duration.unwrap_or_else(|| {
+                        get_duration(&instruction, &atoms, architecture, start_time)
+                    });
                     // Update duration of group
                     duration = duration.max(current_duration);
 
@@ -209,7 +214,7 @@ impl Animator {
                         content_extent.3 = content_extent.3.max(position.1);
                     }
 
-                    targeted(&mut atoms, &instruction, start_time, machine).for_each(|a| {
+                    targeted(&mut atoms, &instruction, start_time, architecture).for_each(|a| {
                         insert_animation(
                             &mut a.timelines,
                             &instruction,
@@ -241,11 +246,11 @@ impl Animator {
         }
 
         // Grow content extent to fit zones and traps
-        for (x, y) in machine
+        for (x, y) in architecture
             .zone
             .iter()
             .flat_map(|z| [z.1.from, z.1.to])
-            .chain(machine.trap.iter().map(|t| t.1.position))
+            .chain(architecture.trap.iter().map(|t| t.1.position))
         {
             content_extent.0 = content_extent.0.min(x);
             content_extent.1 = content_extent.1.min(y);
@@ -260,7 +265,7 @@ impl Animator {
         content_extent.3 += visual.coordinate.margin;
 
         // Draw zones and list them in the legend in the same order on every export.
-        let mut zones: Vec<_> = machine.zone.iter().collect();
+        let mut zones: Vec<_> = architecture.zone.iter().collect();
         zones.sort_unstable_by_key(|(id, _)| *id);
 
         let mut legend_entries = Vec::new();
@@ -367,7 +372,7 @@ impl Animator {
                     },
                 },
                 traps: TrapConfig {
-                    positions: machine
+                    positions: architecture
                         .trap
                         .values()
                         .map(|t| (t.position.0.f32(), t.position.1.f32()))
@@ -458,7 +463,7 @@ impl Animator {
             atoms,
             config: Arc::new(config),
             duration: duration_total,
-            time_unit: machine.time.unit.clone(),
+            time_unit: architecture.time.unit.clone(),
             visual,
         }
     }
@@ -548,7 +553,7 @@ fn targeted<'a>(
     atoms: &'a mut [Atom],
     instruction: &'a TimedInstruction,
     start_time: Fraction,
-    machine: &'a MachineConfig,
+    architecture: &'a ArchitectureConfig,
 ) -> impl Iterator<Item = &'a mut Atom> {
     let time = start_time.f32().into();
     enum Match<'a> {
@@ -557,7 +562,7 @@ fn targeted<'a>(
         /// Match multiple atoms by id or zones by config
         AtomsOrZones {
             atoms: Vec<&'a str>,
-            zones: Vec<&'a naviz_parser::config::machine::ZoneConfig>,
+            zones: Vec<&'a naviz_parser::config::architecture::ZoneConfig>,
         },
         /// Match by index
         Index(Vec<usize>),
@@ -572,7 +577,7 @@ fn targeted<'a>(
             Match::AtomsOrZones {
                 zones: targets
                     .iter()
-                    .filter_map(|id| machine.zone.get(id))
+                    .filter_map(|id| architecture.zone.get(id))
                     .collect(),
                 atoms: targets.iter().map(AsRef::as_ref).collect(),
             }
@@ -581,7 +586,7 @@ fn targeted<'a>(
         TimedInstruction::Cz { targets, .. } => {
             let zones: Vec<_> = targets
                 .iter()
-                .filter_map(|id| machine.zone.get(id))
+                .filter_map(|id| architecture.zone.get(id))
                 .collect();
 
             // Get the position for each atom (identified by index) that is targeted at the start_time
@@ -601,7 +606,7 @@ fn targeted<'a>(
             // as no atom will be added multiple times in the below loop.
             // Therefore, we preallocate this size
             let mut targeted = Vec::with_capacity(in_zone.len());
-            let radius = InteractionRadius::from(machine.distance.interaction);
+            let radius = InteractionRadius::from(architecture.distance.interaction);
             for a in 0..in_zone.len() {
                 for b in (a + 1)..in_zone.len() {
                     let (a, a_pos) = &in_zone[a];
@@ -637,12 +642,12 @@ fn targeted<'a>(
 fn get_duration(
     instruction: &TimedInstruction,
     atoms: &[Atom],
-    machine: &MachineConfig,
+    architecture: &ArchitectureConfig,
     time: Fraction,
 ) -> Fraction {
     match instruction {
-        TimedInstruction::Load { .. } => machine.time.load,
-        TimedInstruction::Store { .. } => machine.time.store,
+        TimedInstruction::Load { .. } => architecture.time.load,
+        TimedInstruction::Store { .. } => architecture.time.store,
         TimedInstruction::Move { position, id } => (|| {
             let start = atoms
                 .iter()
@@ -654,16 +659,16 @@ fn get_duration(
 
             Some(
                 ConstantJerkFixedMaxVelocity::new_fixed(MaxVelocity(
-                    machine.movement.max_speed.f32(),
+                    architecture.movement.max_speed.f32(),
                 ))
                 .duration((), 0., distance as f32),
             )
         })()
         .map(Fraction::from)
         .unwrap_or_default(),
-        TimedInstruction::Rz { .. } => machine.time.rz,
-        TimedInstruction::Ry { .. } => machine.time.ry,
-        TimedInstruction::Cz { .. } => machine.time.cz,
+        TimedInstruction::Rz { .. } => architecture.time.rz,
+        TimedInstruction::Ry { .. } => architecture.time.ry,
+        TimedInstruction::Cz { .. } => architecture.time.cz,
     }
 }
 

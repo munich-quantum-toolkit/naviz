@@ -1,5 +1,4 @@
-//! The [MachineConfig] and sub-types.
-//! See documentation of file-format.
+//! Read neutral-atom architectures from JSON files.
 
 use super::{
     error::{Error, ErrorKind},
@@ -13,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 #[cfg_attr(test, derive(PartialEq))]
 #[derive(Debug, Clone)]
-pub struct MachineConfig {
+pub struct ArchitectureConfig {
     pub name: String,
     pub movement: MovementConfig,
     pub time: TimeConfig,
@@ -22,10 +21,10 @@ pub struct MachineConfig {
     pub trap: HashMap<String, TrapConfig>,
 }
 
-/// The machine file keeps arrays compact until the layout has been checked.
+/// The architecture file keeps arrays compact until the layout has been checked.
 /// Compiler settings, including calibration, do not affect playback.
 #[derive(Deserialize)]
-struct MachineFile {
+struct ArchitectureFile {
     version: u64,
     name: String,
     movement: MovementConfig,
@@ -96,7 +95,7 @@ fn point<'de, D: Deserializer<'de>>(input: D) -> Result<Position, D::Error> {
         .ok_or_else(|| D::Error::custom("coordinate exceeds playback range"))
 }
 
-impl MachineConfig {
+impl ArchitectureConfig {
     /// Read a repository label without expanding arrays into individual traps.
     pub fn name_from_json(bytes: &[u8]) -> Result<String, Error> {
         #[derive(Deserialize)]
@@ -108,14 +107,14 @@ impl MachineConfig {
             .map_err(|error| ErrorKind::Json(error.to_string()).into())
     }
 
-    /// Read a version 1 neutral-atom architecture and expand its trap arrays.
+    /// Read a neutral-atom architecture and expand its trap arrays.
     pub fn from_json(bytes: &[u8]) -> Result<Self, Error> {
-        let file: MachineFile =
+        let file: ArchitectureFile =
             serde_json::from_slice(bytes).map_err(|error| ErrorKind::Json(error.to_string()))?;
         if file.version != 1 {
             return Err(ErrorKind::Invalid("unsupported architecture version").into());
         }
-        let mut machine = Self {
+        let mut architecture = Self {
             name: file.name,
             movement: file.movement,
             time: file.time,
@@ -127,12 +126,20 @@ impl MachineConfig {
             if from.0 > to.0 || from.1 > to.1 {
                 return Err(ErrorKind::Invalid("reversed zone bounds").into());
             }
-            if machine.zone.insert(id, ZoneConfig { from, to }).is_some() {
+            if architecture
+                .zone
+                .insert(id, ZoneConfig { from, to })
+                .is_some()
+            {
                 return Err(ErrorKind::Invalid("duplicate zone ID").into());
             }
         }
         for Trap { id, position } in file.traps {
-            if machine.trap.insert(id, TrapConfig { position }).is_some() {
+            if architecture
+                .trap
+                .insert(id, TrapConfig { position })
+                .is_some()
+            {
                 return Err(ErrorKind::Invalid("duplicate trap ID").into());
             }
         }
@@ -155,29 +162,31 @@ impl MachineConfig {
             layout.add(b)?;
         }
         if let Some(mut global) = layout.bounds.take() {
-            for (id, trap) in &machine.trap {
+            for (id, trap) in &architecture.trap {
                 if layout.generates(id) {
                     return Err(ErrorKind::Invalid("duplicate trap ID").into());
                 }
                 global.include(trap.position);
             }
-            if machine.zone.insert("global".into(), global).is_some() {
-                return Err(ErrorKind::Invalid("global is reserved for the machine bounds").into());
+            if architecture.zone.insert("global".into(), global).is_some() {
+                return Err(
+                    ErrorKind::Invalid("global is reserved for the architecture bounds").into(),
+                );
             }
-            machine
+            architecture
                 .trap
                 .try_reserve(layout.capacity)
                 .map_err(|_| ErrorKind::Invalid("array is too large"))?;
             for array in layout.arrays.into_values() {
-                array.expand(&mut machine.trap)?;
+                array.expand(&mut architecture.trap)?;
             }
-        } else if machine.zone.is_empty() {
+        } else if architecture.zone.is_empty() {
             return Err(ErrorKind::MissingField("zone").into());
         }
-        if machine.trap.is_empty() {
+        if architecture.trap.is_empty() {
             return Err(ErrorKind::MissingField("trap or array").into());
         }
-        Ok(machine)
+        Ok(architecture)
     }
 }
 
@@ -333,13 +342,13 @@ mod test {
 
     const EXAMPLE: &[u8] = include_bytes!("../../rsc/test/example.json");
 
-    fn parse_machine(value: &Value) -> Result<MachineConfig, Error> {
-        MachineConfig::from_json(&serde_json::to_vec(value).unwrap())
+    fn parse_architecture(value: &Value) -> Result<ArchitectureConfig, Error> {
+        ArchitectureConfig::from_json(&serde_json::to_vec(value).unwrap())
     }
 
     #[test]
     fn example() {
-        let expected = MachineConfig {
+        let expected = ArchitectureConfig {
             name: "Name".to_string(),
             movement: MovementConfig {
                 max_speed: Fraction::new(23u64, 1u64),
@@ -388,9 +397,9 @@ mod test {
             ]),
         };
 
-        let machine = MachineConfig::from_json(EXAMPLE).expect("Failed to load config");
+        let architecture = ArchitectureConfig::from_json(EXAMPLE).expect("Failed to load config");
 
-        assert_eq!(machine, expected);
+        assert_eq!(architecture, expected);
     }
 
     #[test]
@@ -407,12 +416,21 @@ mod test {
             {"id":7,"arrays":[
             {"id":8,"origin":[8,60],"rows":1,"columns":1,"spacing":[48,16]},
             {"id":9,"origin":[14,60],"rows":1,"columns":1,"spacing":[48,16]}]}]);
-        let machine = parse_machine(&file).unwrap();
-        assert_eq!(machine.trap["trap04_0_3"].position, (100.into(), 8.into()));
-        assert_eq!(machine.trap["trap4_0_3"].position, (40.into(), 8.into()));
-        assert_eq!(machine.trap["trap2_0_0"].position, (14.into(), 40.into()));
-        assert_eq!(machine.zone["global"].from, (0.into(), 0.into()));
-        assert_eq!(machine.zone["global"].to, (100.into(), 76.into()));
+        let architecture = parse_architecture(&file).unwrap();
+        assert_eq!(
+            architecture.trap["trap04_0_3"].position,
+            (100.into(), 8.into())
+        );
+        assert_eq!(
+            architecture.trap["trap4_0_3"].position,
+            (40.into(), 8.into())
+        );
+        assert_eq!(
+            architecture.trap["trap2_0_0"].position,
+            (14.into(), 40.into())
+        );
+        assert_eq!(architecture.zone["global"].from, (0.into(), 0.into()));
+        assert_eq!(architecture.zone["global"].to, (100.into(), 76.into()));
     }
 
     #[test]
@@ -433,7 +451,7 @@ mod test {
             file.as_object_mut()
                 .unwrap()
                 .extend(patch.as_object().unwrap().clone());
-            assert!(parse_machine(&file).is_err(), "{file}");
+            assert!(parse_architecture(&file).is_err(), "{file}");
         }
     }
 
@@ -443,10 +461,10 @@ mod test {
         file.as_object_mut().unwrap().remove("traps");
         file.as_object_mut().unwrap().remove("zones");
         file["storage"] = json!([{"id":0,"origin":[2,4],"rows":1,"columns":2,"spacing":[3,5]}]);
-        let machine = parse_machine(&file).unwrap();
-        assert_eq!(machine.zone.len(), 1);
-        assert_eq!(machine.zone["global"].from, (2.into(), 4.into()));
-        assert_eq!(machine.zone["global"].to, (8.into(), 9.into()));
+        let architecture = parse_architecture(&file).unwrap();
+        assert_eq!(architecture.zone.len(), 1);
+        assert_eq!(architecture.zone["global"].from, (2.into(), 4.into()));
+        assert_eq!(architecture.zone["global"].to, (8.into(), 9.into()));
     }
 
     #[test]
@@ -456,12 +474,12 @@ mod test {
         file["operation_duration"] =
             json!({"rydberg_gate":tiny, "single_qubit_gate":1, "atom_transfer":1});
         file["distance"]["interaction"] = serde_json::from_str("1.00000000000000001e-1").unwrap();
-        let machine = parse_machine(&file).unwrap();
+        let architecture = parse_architecture(&file).unwrap();
         assert_eq!(
-            machine.distance.interaction,
+            architecture.distance.interaction,
             "0.100000000000000001".parse().unwrap()
         );
         file["movement"]["max_speed"] = tiny;
-        assert!(parse_machine(&file).is_err());
+        assert!(parse_architecture(&file).is_err());
     }
 }

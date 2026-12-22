@@ -15,16 +15,16 @@ use std::{
 use directories::ProjectDirs;
 use error::{Error, Result};
 use include_dir::{include_dir, Dir};
-use naviz_parser::config::{machine::MachineConfig, visual::VisualConfig};
+use naviz_parser::config::{architecture::ArchitectureConfig, visual::VisualConfig};
 #[cfg(test)]
 use tempfile::TempDir;
 
 pub mod error;
 
-static BUNDLED_MACHINES: Dir = include_dir!("$CARGO_MANIFEST_DIR/configs/machines");
+static BUNDLED_ARCHITECTURES: Dir = include_dir!("$CARGO_MANIFEST_DIR/configs/architectures");
 static BUNDLED_STYLES: Dir = include_dir!("$CARGO_MANIFEST_DIR/configs/styles");
 
-const MACHINES_SUBDIR: &str = "machines";
+const ARCHITECTURES_SUBDIR: &str = "architectures";
 const STYLES_SUBDIR: &str = "styles";
 
 /// A configuration stored in the repository.
@@ -33,7 +33,7 @@ pub trait RepositoryConfig: Sized {
     fn from_bytes(bytes: &[u8]) -> Result<Self>;
 }
 
-impl RepositoryConfig for MachineConfig {
+impl RepositoryConfig for ArchitectureConfig {
     fn from_bytes(bytes: &[u8]) -> Result<Self> {
         Self::from_json(bytes).map_err(Error::ConfigReadError)
     }
@@ -52,7 +52,7 @@ impl RepositoryConfig for VisualConfig {
 }
 
 fn config_extension(subdir: &str) -> &'static str {
-    if subdir == MACHINES_SUBDIR {
+    if subdir == ARCHITECTURES_SUBDIR {
         "json"
     } else {
         "nastyle"
@@ -116,9 +116,9 @@ impl Repository {
         Ok(self)
     }
 
-    /// Loads the bundled machines into the passed [Repository]
-    pub fn bundled_machines(self) -> Result<Self> {
-        self.load_bundled(&BUNDLED_MACHINES)
+    /// Loads the bundled architectures into the passed [Repository]
+    pub fn bundled_architectures(self) -> Result<Self> {
+        self.load_bundled(&BUNDLED_ARCHITECTURES)
     }
 
     /// Loads the bundles styles into the passed [Repository]
@@ -170,9 +170,9 @@ impl Repository {
         Ok(self)
     }
 
-    /// Loads the machines from the user-directory into the passed [Repository]
-    pub fn user_dir_machines(self) -> Result<Self> {
-        self.load_user_dir(MACHINES_SUBDIR)
+    /// Loads the architectures from the user-directory into the passed [Repository]
+    pub fn user_dir_architectures(self) -> Result<Self> {
+        self.load_user_dir(ARCHITECTURES_SUBDIR)
     }
 
     /// Loads the styles from the user-directory into the passed [Repository]
@@ -216,10 +216,10 @@ impl Repository {
         Ok(())
     }
 
-    /// Import a machine into the user-directory.
-    /// Will validate that the config can be parsed into a valid [MachineConfig].
-    pub fn import_machine_to_user_dir(&mut self, file: &Path) -> Result<()> {
-        self.import_to_user_dir::<MachineConfig>(MACHINES_SUBDIR, file)
+    /// Import an architecture into the user-directory.
+    /// Will validate that the config can be parsed into a valid [ArchitectureConfig].
+    pub fn import_architecture_to_user_dir(&mut self, file: &Path) -> Result<()> {
+        self.import_to_user_dir::<ArchitectureConfig>(ARCHITECTURES_SUBDIR, file)
     }
 
     /// Import a style into the user-directory.
@@ -266,7 +266,7 @@ impl Repository {
         self.0.get(id).map(|e| e.contents())
     }
 
-    /// Tries to get the contents of the entry with the passed `id` as a machine or style.
+    /// Tries to get the contents of the entry with the passed `id` as an architecture or style.
     ///
     /// Returns:
     /// - `None`: No entry with the passed `id` exists
@@ -313,7 +313,7 @@ impl RepositoryEntry {
     fn new(path: &Path, source: RepositorySource) -> Result<Self> {
         let bytes = source.contents()?;
         let name = if path.extension().is_some_and(|ext| ext == "json") {
-            MachineConfig::name_from_json(&bytes).map_err(Error::ConfigReadError)?
+            ArchitectureConfig::name_from_json(&bytes).map_err(Error::ConfigReadError)?
         } else {
             VisualConfig::from_bytes(&bytes)?.name
         };
@@ -374,7 +374,7 @@ fn insert_results<K: Eq + Hash, V>(
 
 #[cfg(test)]
 mod tests {
-    use naviz_parser::config::{machine::MachineConfig, visual::VisualConfig};
+    use naviz_parser::config::{architecture::ArchitectureConfig, visual::VisualConfig};
 
     use super::*;
 
@@ -382,32 +382,39 @@ mod tests {
     fn import_json_architecture() {
         reset_temp_dir();
         let dir = create_temp_dir();
-        let file = dir.path().join("lab.v2.json");
+        let file = dir.path().join("example.v2.json");
         let mut repo = Repository::empty();
 
         fs::write(&file, br#"{"name":"unrelated"}"#).unwrap();
-        assert!(repo.import_machine_to_user_dir(&file).is_err());
-        assert!(!repo.has("lab.v2"));
+        assert!(repo.import_architecture_to_user_dir(&file).is_err());
+        assert!(!repo.has("example.v2"));
 
-        fs::write(&file, include_bytes!("../configs/machines/example.json")).unwrap();
-        repo.import_machine_to_user_dir(&file).unwrap();
-        let reloaded = Repository::empty().user_dir_machines().unwrap();
-        assert!(reloaded.get::<MachineConfig>("lab.v2").unwrap().is_ok());
+        fs::write(
+            &file,
+            include_bytes!("../configs/architectures/example.json"),
+        )
+        .unwrap();
+        repo.import_architecture_to_user_dir(&file).unwrap();
+        let reloaded = Repository::empty().user_dir_architectures().unwrap();
+        assert!(reloaded
+            .get::<ArchitectureConfig>("example.v2")
+            .unwrap()
+            .is_ok());
     }
 
-    /// Check if all bundled machines can be loaded and parsed successfully.
+    /// Check if all bundled architectures can be loaded and parsed successfully.
     #[test]
-    fn bundled_machines() {
-        let machines = Repository::empty()
-            .bundled_machines()
-            .expect("Failed to load bundled machines");
+    fn bundled_architectures() {
+        let architectures = Repository::empty()
+            .bundled_architectures()
+            .expect("Failed to load bundled architectures");
 
-        assert!(machines.has("example"));
-        for (id, name, _) in machines.list() {
-            machines
-                .get::<MachineConfig>(id)
-                .expect("Machine exists in `list`, but `get` returned `None`")
-                .unwrap_or_else(|e| panic!("Machine \"{name}\" ({id}) is invalid:\n{e:#?}"));
+        assert!(architectures.has("example"));
+        for (id, name, _) in architectures.list() {
+            architectures
+                .get::<ArchitectureConfig>(id)
+                .expect("Architecture exists in `list`, but `get` returned `None`")
+                .unwrap_or_else(|e| panic!("Architecture \"{name}\" ({id}) is invalid:\n{e:#?}"));
         }
     }
 
@@ -501,10 +508,13 @@ mod tests {
         );
     }
 
-    /// Checks whether the [Repository] can successfully import the bundled machines.
+    /// Checks whether the [Repository] can successfully import the bundled architectures.
     #[test]
-    fn import_machines() {
-        test_import_configs(MACHINES_SUBDIR, Repository::import_machine_to_user_dir);
+    fn import_architectures() {
+        test_import_configs(
+            ARCHITECTURES_SUBDIR,
+            Repository::import_architecture_to_user_dir,
+        );
     }
 
     /// Checks whether the [Repository] can successfully import the bundled styles.
@@ -517,8 +527,8 @@ mod tests {
     #[test]
     fn cannot_remove_bundled_configs() {
         let mut repo = Repository::empty()
-            .bundled_machines()
-            .expect("Failed to load bundled machines")
+            .bundled_architectures()
+            .expect("Failed to load bundled architectures")
             .bundled_styles()
             .expect("Failed to load bundled styles");
 
@@ -621,26 +631,32 @@ mod tests {
         }
     }
 
-    /// Checks whether the [Repository] can successfully remove imported machines.
+    /// Checks whether the [Repository] can successfully remove imported architectures.
     #[test]
-    fn remove_machines() {
-        test_remove_configs::<false>(MACHINES_SUBDIR, Repository::import_machine_to_user_dir);
+    fn remove_architectures() {
+        test_remove_configs::<false>(
+            ARCHITECTURES_SUBDIR,
+            Repository::import_architecture_to_user_dir,
+        );
     }
 
-    /// Checks whether the [Repository] can successfully remove imported machines.
+    /// Checks whether the [Repository] can successfully remove imported architectures.
     #[test]
     fn remove_styles() {
         test_remove_configs::<false>(STYLES_SUBDIR, Repository::import_style_to_user_dir);
     }
 
-    /// Checks whether the [Repository] can successfully remove imported machines.
-    /// Will first import the machines and then reload the repository.
+    /// Checks whether the [Repository] can successfully remove imported architectures.
+    /// Will first import the architectures and then reload the repository.
     #[test]
-    fn remove_machines_after_reload() {
-        test_remove_configs::<true>(MACHINES_SUBDIR, Repository::import_machine_to_user_dir);
+    fn remove_architectures_after_reload() {
+        test_remove_configs::<true>(
+            ARCHITECTURES_SUBDIR,
+            Repository::import_architecture_to_user_dir,
+        );
     }
 
-    /// Checks whether the [Repository] can successfully remove imported machines.
+    /// Checks whether the [Repository] can successfully remove imported architectures.
     /// Will first import the styles and then reload the repository.
     #[test]
     fn remove_styles_after_reload() {

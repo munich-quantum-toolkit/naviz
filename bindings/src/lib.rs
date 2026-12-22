@@ -4,7 +4,7 @@ create_exception!(
     mqt.naviz.pynaviz,
     ParseError,
     PyException,
-    "Raised when input data or a machine or style config cannot be parsed."
+    "Raised when a program, architecture, or style cannot be parsed."
 );
 create_exception!(
     mqt.naviz.pynaviz,
@@ -19,7 +19,7 @@ pub mod pynaviz {
     use std::path::Path;
 
     use naviz_animator::animator::Animator;
-    use naviz_parser::config::{machine::MachineConfig, visual::VisualConfig};
+    use naviz_parser::config::{architecture::ArchitectureConfig, visual::VisualConfig};
     use naviz_video::{VideoExport, VideoProgress};
     use pyo3::{exceptions::PyIOError, prelude::*};
 
@@ -44,16 +44,16 @@ pub mod pynaviz {
             ))
         }
 
-        /// Get the machines repository.
+        /// Get the architecture repository.
         #[staticmethod]
-        pub fn machines() -> PyResult<Self> {
+        pub fn architectures() -> PyResult<Self> {
             Ok(Self(
                 naviz_repository::Repository::empty()
-                    .bundled_machines()
-                    .map_err(|_| ParseError::new_err("Failed to read bundled machines"))?
-                    .user_dir_machines()
+                    .bundled_architectures()
+                    .map_err(|_| ParseError::new_err("Failed to read bundled architectures"))?
+                    .user_dir_architectures()
                     .map_err(|_| {
-                        ParseError::new_err("Failed to read machines from user-directory")
+                        ParseError::new_err("Failed to read architectures from the user directory")
                     })?,
             ))
         }
@@ -71,17 +71,17 @@ pub mod pynaviz {
         }
     }
 
-    /// Export a video from the ``input_data`` to the ``output`` location.
+    /// Export the program in ``input_data`` to ``output`` at the given resolution and frame rate.
     ///
-    /// The video is exported at the specified ``resolution`` with the specified framerate (``fps``).
-    /// It uses the ``machine`` and ``style`` configs (use the ``Repository`` to get configs by identifier).
+    /// Pass the contents of the JSON file as ``architecture`` and the contents of the
+    /// ``.nastyle`` file as ``style``. You can also get both from ``Repository`` by ID.
     #[pyfunction]
     pub fn export_video(
         input_data: &str,
         output: &str,
         resolution: (u32, u32),
         fps: u32,
-        machine: &str,
+        architecture: &str,
         style: &str,
     ) -> PyResult<()> {
         let input_data = naviz_parser::input::lexer::lex(input_data)
@@ -91,8 +91,7 @@ pub mod pynaviz {
         let input_data = naviz_parser::input::concrete::Instructions::new(input_data)
             .map_err(|_| ParseError::new_err("Failed to convert input to instructions"))?;
 
-        // Machine config
-        let machine = MachineConfig::from_json(machine.as_bytes())
+        let architecture = ArchitectureConfig::from_json(architecture.as_bytes())
             .map_err(|e| ParseError::new_err(format!("Invalid neutral-atom architecture: {e}")))?;
 
         // Visual config
@@ -106,7 +105,7 @@ pub mod pynaviz {
             .map_err(|_| ParseError::new_err("Failed to convert style to config"))?;
 
         // Create animator
-        let animator = Animator::new(machine, style, input_data);
+        let animator = Animator::new(architecture, style, input_data);
 
         // Setup video export and start exporting
         let mut video = futures::executor::block_on(VideoExport::new(animator, resolution, fps));
