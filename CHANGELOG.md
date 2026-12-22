@@ -12,15 +12,15 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Read storage and paired trap arrays from `.json` files ([#711])
+- ✨ Read storage and paired trap arrays from `.json` files ([#711], [#714])
   ([**@denialhaag**], [**@burgholzer**])
-- ✨ Add a four-atom MQT QMAP example with a global RY, a local RZ and two CZ
+- ✨ Add a four-atom MQT QMAP example with a global RY, a local RZ, and two CZ
   gates ([#698]) ([**@denialhaag**], [**@burgholzer**])
 
 ### Changed
 
-- 💥 Open the same JSON architecture file used by the MQT QMAP zoned compilers
-  ([#714]) ([**@denialhaag**])
+- 💥 Use the same JSON architecture file for compilation in MQT QMAP and
+  playback in MQT NAViz ([#714]) ([**@denialhaag**])
 
 ### Removed
 

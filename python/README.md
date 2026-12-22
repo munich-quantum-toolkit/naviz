@@ -25,8 +25,8 @@ the difference between the build commands, see
 
 ## Usage
 
-With FFmpeg on your path, export a program and its matching machine as an MP4.
-You can download both files from the
+With FFmpeg on your path, export a program and its matching architecture as an
+MP4. You can download both files from the
 [MQT QMAP example](https://mqt.readthedocs.io/projects/naviz/en/stable/usage.html#visualize-a-circuit-from-mqt-qmap).
 
 ```python
@@ -35,9 +35,9 @@ from pathlib import Path
 from mqt.naviz import Repository, export_video
 
 program = Path("rotation.naviz").read_text(encoding="utf-8")
-machine = Path("rotation.json").read_text(encoding="utf-8")
+architecture = Path("rotation.json").read_text(encoding="utf-8")
 style = Repository.styles().get("tum")
-export_video(program, "rotation.mp4", (1920, 1080), 60, machine, style)
+export_video(program, "rotation.mp4", (1920, 1080), 60, architecture, style)
 ```
 
 ## License

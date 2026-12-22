@@ -22,11 +22,11 @@
 | `target`   | `id \| set(target)`     | A target (i.e., a zone, an atom, or a set containing multiple targets)          |
 | `time`     | `number`                | A time; can also be one of the [relative times](#automatic-time--relative-time) |
 
-## Machine Configuration
+## Neutral-atom architectures
 
-MQT NAViz reads version 1 neutral-atom architectures from JSON files. The
-machine ID is the filename without `.json`. For example, `rotation.json` has the
-ID `rotation`. The `name` field sets the display name. MQT QMAP can compile a
+MQT NAViz reads neutral-atom architectures from JSON files. The architecture ID
+is the filename without `.json`. For example, `rotation.json` has the ID
+`rotation`. The `name` field sets the display name. MQT QMAP can compile a
 circuit using this same file.
 
 ```{literalinclude} ../animator/examples/qmap/rotation.json
@@ -36,7 +36,7 @@ circuit using this same file.
 The following fields control playback.
 
 - `movement.max_speed` sets the maximum speed for moves with constant jerk.
-- `time` gives the durations of `load`, `store`, `ry`, `rz` and `cz`.
+- `time` gives the durations of `load`, `store`, `ry`, `rz`, and `cz`.
 - `distance.interaction` sets the inclusive interaction radius for CZ gates.
 - `time.unit` and `distance.unit` specify the units. MQT QMAP uses `us` and
   `um`. Speed uses distance per unit of time.
@@ -47,10 +47,10 @@ that have another targeted atom within the interaction radius.
 
 ### Trap arrays
 
-Use `storage` for storage arrays. Each entry in `array_pairs` contains two
-equally sized arrays. Sites at the same row and column form a pair. Array IDs
-must be unique nonnegative integers. Pair IDs are optional and must be unique
-when present. Array order affects placement in MQT QMAP.
+Use `storage` for storage arrays and `array_pairs` for pairs of equally sized
+entanglement arrays. Traps at matching row and column indices form a CZ pair.
+Array IDs must be unique nonnegative integers. Array-pair IDs are optional and
+must be unique when supplied. Array order affects placement in MQT QMAP.
 
 The position of site `(row, column)` is the origin plus
 `(column * spacing.x, row * spacing.y)`. Both spacings must be positive. MQT
@@ -65,7 +65,7 @@ traps, declare each zone explicitly. MQT QMAP's zoned compilers require arrays
 and zones with `"role": "cz"`.
 
 MQT NAViz ignores compiler settings such as `native_gates`, `aods`,
-`operation_duration`, `operation_fidelity` and `qubit_spec`. Hardware
+`operation_duration`, `operation_fidelity`, and `qubit_spec`. Hardware
 calibration does not set playback times.
 
 ## Visual Configuration
@@ -163,10 +163,9 @@ operation {
 }
 ```
 
-### Machine
+### Traps and shuttles
 
-The `machine`-block allows specifying settings regarding the appearance of the
-machine.
+The `machine` block in a style file controls how traps and shuttles look.
 
 ```text
 machine {
@@ -303,12 +302,11 @@ viewport {
 Some properties can be set using special directives. These directives start with
 the `#`-character.
 
-#### Target machines
+#### Target architectures
 
-Possible target machines can be specified using the `target`-directive. Multiple
-machines may be specified using multiple `target`-directives. This allows the
-user to select from the supported machines, though they may still force
-unsupported/unspecified machines.
+Use `#target` to list the architectures a program supports. Give each
+architecture ID on a separate line. You can still open a different architecture
+manually.
 
 ```text
 #target <id>
