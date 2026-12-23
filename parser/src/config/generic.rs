@@ -80,14 +80,14 @@ impl Config {
             }
             // Insert a named block (parses as a map of new structs):
             parser::ConfigItem::NamedBlock(key, name, value) => {
-                let t = target
+                let item = target
                     .entry(key)
                     .or_insert_with(|| ConfigItem::Map(Vec::new()));
-                if let ConfigItem::Map(t) = t {
-                    t.push((name, value.into()));
+                if let ConfigItem::Map(blocks) = item {
+                    blocks.push((name, value.into()));
                     None
                 } else {
-                    Some(replace(t, ConfigItem::Map(vec![(name, value.into())])))
+                    Some(replace(item, ConfigItem::Map(vec![(name, value.into())])))
                 }
             }
         }
