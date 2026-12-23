@@ -7,11 +7,17 @@ use super::{
 use fraction::{BigUint, CheckedAdd, CheckedMul, DynaFraction, Fraction, ToPrimitive};
 use itertools::Itertools;
 use serde::{
-    de::{DeserializeOwned, Error as _},
+    de::{
+        value::MapAccessDeserializer, DeserializeOwned, Error as _, IgnoredAny, MapAccess, Visitor,
+    },
     Deserialize, Deserializer,
 };
 use serde_json::Number;
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    marker::PhantomData,
+};
 
 #[cfg_attr(test, derive(PartialEq))]
 #[derive(Debug, Clone)]
@@ -24,35 +30,86 @@ pub struct ArchitectureConfig {
     pub trap: HashMap<String, TrapConfig>,
 }
 
-/// The architecture file keeps arrays compact until the layout has been checked.
-/// Compiler settings, including calibration, do not affect playback.
+// Serde also accepts positional arrays for structs. Architecture records
+// require named fields so that, for example, [30] cannot stand for movement.
+struct Object<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
+    fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        struct Record<T>(PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for Record<T> {
+            type Value = Object<T>;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a JSON object")
+            }
+
+            fn visit_map<M: MapAccess<'de>>(self, map: M) -> Result<Self::Value, M::Error> {
+                T::deserialize(MapAccessDeserializer::new(map)).map(Object)
+            }
+        }
+        input.deserialize_map(Record(PhantomData))
+    }
+}
+
+fn records<'de, D: Deserializer<'de>, T: Deserialize<'de>>(input: D) -> Result<Vec<T>, D::Error> {
+    let entries = Vec::<Object<T>>::deserialize(input)?;
+    if entries.is_empty() {
+        return Err(D::Error::custom("expected at least one entry"));
+    }
+    Ok(entries.into_iter().map(|Object(entry)| entry).collect())
+}
+
+/// Check the compact layout before expanding arrays into individual traps.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ArchitectureFile {
     version: u64,
     name: String,
-    movement: MovementConfig,
-    time: TimeConfig,
-    distance: DistanceConfig,
-    #[serde(default)]
+    movement: Object<MovementConfig>,
+    time: Object<TimeConfig>,
+    distance: Object<DistanceConfig>,
+    #[serde(default, deserialize_with = "records")]
     zones: Vec<Zone>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "records")]
     traps: Vec<Trap>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "records")]
     storage: Vec<Array>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "records")]
     array_pairs: Vec<ArrayPair>,
+    // MQT QMAP uses these fields for compilation only.
+    #[serde(default, rename = "native_gates")]
+    _native_gates: IgnoredAny,
+    #[serde(default, rename = "aods")]
+    _aods: IgnoredAny,
+    #[serde(default, rename = "operation_duration")]
+    _operation_duration: IgnoredAny,
+    #[serde(default, rename = "operation_fidelity")]
+    _operation_fidelity: IgnoredAny,
+    #[serde(default, rename = "qubit_spec")]
+    _qubit_spec: IgnoredAny,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ArrayPair {
     id: Option<u64>,
-    arrays: [Array; 2],
+    arrays: [Object<Array>; 2],
+}
+
+#[derive(Default, Deserialize)]
+enum Role {
+    #[default]
+    #[serde(rename = "cz")]
+    Cz,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Zone {
     id: String,
+    #[serde(default, rename = "role")]
+    _role: Role,
     #[serde(deserialize_with = "point")]
     from: Position,
     #[serde(deserialize_with = "point")]
@@ -138,19 +195,19 @@ impl ArchitectureConfig {
 
     /// Read a neutral-atom architecture and expand its trap arrays.
     pub fn from_json(bytes: &[u8]) -> Result<Self, Error> {
-        let file: ArchitectureFile = read_json(bytes)?;
+        let Object(file) = read_json::<Object<ArchitectureFile>>(bytes)?;
         if file.version != 1 {
             return Err(ErrorKind::Invalid("unsupported architecture version").into());
         }
         let mut architecture = Self {
             name: file.name,
-            movement: file.movement,
-            time: file.time,
-            distance: file.distance,
+            movement: file.movement.0,
+            time: file.time.0,
+            distance: file.distance.0,
             zone: HashMap::new(),
             trap: HashMap::new(),
         };
-        for Zone { id, from, to } in file.zones {
+        for Zone { id, from, to, .. } in file.zones {
             if from.0 > to.0 || from.1 > to.1 {
                 return Err(ErrorKind::Invalid("reversed zone bounds").into());
             }
@@ -180,7 +237,7 @@ impl ArchitectureConfig {
             if pair.id.is_some_and(|id| !pair_ids.insert(id)) {
                 return Err(ErrorKind::Invalid("duplicate array pair ID").into());
             }
-            let [a, b] = pair.arrays;
+            let [Object(a), Object(b)] = pair.arrays;
             if a.rows != b.rows || a.columns != b.columns {
                 return Err(
                     ErrorKind::Invalid("paired arrays must have matching dimensions").into(),
@@ -471,6 +528,10 @@ mod test {
         let b = json!({"id":2,"origin":[0,2],"rows":1,"columns":1,"spacing":[1,1]});
         for patch in [
             json!({"version":2}),
+            json!({"zone":[]}),
+            json!({"movement":[30]}),
+            json!({"zones":[{"id":"a","from":[0,0],"to":[1,1],"role":"storage"}]}),
+            json!({"storage":[]}),
             json!({"storage":[a,a]}),
             json!({"array_pairs":[{"arrays":[a,b]}]}),
             json!({"array_pairs":[{"arrays":[a]}]}),
