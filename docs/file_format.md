@@ -305,8 +305,9 @@ the `#`-character.
 #### Target architectures
 
 Use `#target` to list the architectures a program supports. Give each
-architecture ID on a separate line. You can still open a different architecture
-manually.
+architecture ID on a separate line. The ID must be a valid program identifier.
+If the filename contains a dot before the extension, as in `example.v2.json`,
+open the architecture manually.
 
 ```text
 #target <id>
