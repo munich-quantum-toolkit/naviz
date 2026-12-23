@@ -75,7 +75,7 @@ fn zoned_circuit_placement_and_gate_targets() {
         let mut prefix = instructions.clone();
         prefix.instructions[0].1.truncate(index);
         let start = Animator::from_architecture(&architecture, style.clone(), prefix).duration();
-        let midpoint = (start + duration / 2).to_f32().unwrap();
+        let midpoint = (start + duration.to_f64().unwrap() / 2.) as f32;
         let frame = animator.state(midpoint.into());
         let mut targets: Vec<_> = frame
             .atoms
@@ -108,7 +108,7 @@ fn pairs_at_interaction_boundary() {
         let program = format!("atom ({first}) atom0\natom ({second}) atom1\n@+ cz global\n");
         architecture.distance.interaction = radius.parse().unwrap();
         let animator = animate(&architecture, &program, style.clone());
-        let midpoint = (animator.duration() / 2).to_f32().unwrap();
+        let midpoint = (animator.duration() / 2.) as f32;
         let targets = animator
             .state(midpoint.into())
             .atoms
@@ -120,6 +120,18 @@ fn pairs_at_interaction_boundary() {
 }
 
 #[test]
+fn successive_cz_durations() {
+    let mut architecture = architecture();
+    architecture.time.cz = "0.30000000000000004".parse().unwrap();
+    let program = format!(
+        "atom (0, 0) atom0\natom (1, 0) atom1\n@900 cz global\n{}",
+        "@+ cz global\n".repeat(119)
+    );
+    let animator = animate(&architecture, &program, style());
+    assert!((animator.duration() - 936.).abs() < 1e-10);
+}
+
+#[test]
 fn cz_at_end_of_decimal_move() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
@@ -128,7 +140,7 @@ fn cz_at_end_of_decimal_move() {
     let program = "atom (0.2, 0) atom0\natom (0.1, 0) atom1\n@1 move (0.8, 0) atom1\n@+ cz global";
     let animator = animate(&architecture, program, style);
     // At max speed 30 the move takes 1.5 * 0.7 / 30 = 0.035 us.
-    assert!((animator.duration().to_f32().unwrap() - 2.035).abs() < 1e-6);
+    assert!((animator.duration() - 2.035).abs() < 1e-6);
     let moving = &animator.state(1.0175.into()).atoms[1];
     assert!((moving.position.0 - 0.45).abs() < 1e-5);
     let during_cz = animator.state(1.535.into());

@@ -128,10 +128,8 @@ impl AnimatorAdapter {
             self.update_full = true;
             if reset_time || self.animator.is_none() {
                 // Recreate progress bar while keeping the old speed
-                self.progress_bar = ProgressBar::new_with_speed(
-                    animator.duration().try_into().unwrap(),
-                    self.progress_bar.get_speed(),
-                );
+                self.progress_bar =
+                    ProgressBar::new_with_speed(animator.duration(), self.progress_bar.get_speed());
             }
             self.animator = Some(animator);
         }

@@ -1,6 +1,6 @@
 use std::{borrow::Cow, collections::VecDeque, sync::Arc};
 
-use fraction::{ConstZero, Fraction};
+use fraction::Fraction;
 use naviz_parser::{
     config::{
         architecture::ArchitectureConfig,
@@ -113,7 +113,7 @@ pub struct Animator {
     config: Arc<Config>,
 
     /// The total durations of the animations
-    duration: Fraction,
+    duration: f64,
 
     time_unit: String,
     visual: VisualConfig,
@@ -153,11 +153,12 @@ impl Animator {
             })
             .collect();
 
-        // Convert the `Vec`s to `VecDeque`s to allow popping from front
+        // Accumulate times in double precision. Adding exact decimal fractions
+        // can overflow even when each individual duration fits in a u64 ratio.
         let mut absolute_timeline: VecDeque<(_, VecDeque<_>)> = input
             .instructions
             .into_iter()
-            .map(|(t, i)| (t, i.into()))
+            .map(|(t, i)| (t.f64(), i.into()))
             .collect();
 
         // Extract the positions / coordinates
@@ -175,7 +176,7 @@ impl Animator {
             setup_ys.clone().max().unwrap_or_default(),
         );
 
-        let mut duration_total = Fraction::ZERO;
+        let mut duration_total = 0.0_f64;
 
         // Animate the atoms
         while let Some((time, mut relative_timeline)) = absolute_timeline.pop_front() {
@@ -186,16 +187,16 @@ impl Animator {
                 } = group;
 
                 // Duration of the group
-                let mut duration = Fraction::ZERO;
+                let mut duration = 0.0_f64;
                 // Start time of the group
-                let start_time = time + offset;
+                let start_time = time + offset.f64();
 
                 // The invariable duration (if not set to `variable`)
                 let invariable_duration = (!variable).then_some(()).and_then(|()| {
                     instructions
                         .iter()
                         .map(|i| get_duration(i, &atoms, architecture, start_time))
-                        .max()
+                        .reduce(f64::max)
                 });
 
                 for instruction in instructions {
@@ -230,17 +231,16 @@ impl Animator {
                     .map(|(x, _, _)| *x)
                     .unwrap_or_default();
                 // Update duration of whole animation by duration of group
-                duration_total = duration_total.max(start_time + duration);
+                let end_time = start_time + duration;
+                duration_total = duration_total.max(end_time);
                 let next_time = if next_from_start {
                     start_time
                 } else {
-                    start_time + duration
+                    end_time
                 };
-                let idx = absolute_timeline.binary_search_by_key(&&next_time, |(t, _)| t);
-                let idx = match idx {
-                    Ok(idx) => idx,
-                    Err(idx) => idx,
-                };
+                let idx = absolute_timeline
+                    .binary_search_by(|(t, _)| t.total_cmp(&next_time))
+                    .unwrap_or_else(|idx| idx);
                 absolute_timeline.insert(idx, (next_time, relative_timeline));
             }
         }
@@ -474,7 +474,7 @@ impl Animator {
     }
 
     /// The total duration of the animations in this [Animator]
-    pub fn duration(&self) -> Fraction {
+    pub fn duration(&self) -> f64 {
         self.duration
     }
 
@@ -552,10 +552,10 @@ fn get_position(instruction: &TimedInstruction) -> Option<(Fraction, Fraction)> 
 fn targeted<'a>(
     atoms: &'a mut [Atom],
     instruction: &'a TimedInstruction,
-    start_time: Fraction,
+    start_time: f64,
     architecture: &'a ArchitectureConfig,
 ) -> impl Iterator<Item = &'a mut Atom> {
-    let time = start_time.f32().into();
+    let time = (start_time as f32).into();
     enum Match<'a> {
         /// Match a single atom by ID
         Atom(&'a str),
@@ -643,18 +643,18 @@ fn get_duration(
     instruction: &TimedInstruction,
     atoms: &[Atom],
     architecture: &ArchitectureConfig,
-    time: Fraction,
-) -> Fraction {
+    time: f64,
+) -> f64 {
     match instruction {
-        TimedInstruction::Load { .. } => architecture.time.load,
-        TimedInstruction::Store { .. } => architecture.time.store,
+        TimedInstruction::Load { .. } => architecture.time.load.f64(),
+        TimedInstruction::Store { .. } => architecture.time.store.f64(),
         TimedInstruction::Move { position, id } => (|| {
             let start = atoms
                 .iter()
                 .find(|a| &a.id == id)?
                 .timelines
                 .position
-                .get(time.f32().into());
+                .get((time as f32).into());
             let distance = start.distance(AtomPosition::Exact(*position));
 
             Some(
@@ -664,11 +664,11 @@ fn get_duration(
                 .duration((), 0., distance as f32),
             )
         })()
-        .map(Fraction::from)
+        .map(f64::from)
         .unwrap_or_default(),
-        TimedInstruction::Rz { .. } => architecture.time.rz,
-        TimedInstruction::Ry { .. } => architecture.time.ry,
-        TimedInstruction::Cz { .. } => architecture.time.cz,
+        TimedInstruction::Rz { .. } => architecture.time.rz.f64(),
+        TimedInstruction::Ry { .. } => architecture.time.ry.f64(),
+        TimedInstruction::Cz { .. } => architecture.time.cz.f64(),
     }
 }
 
@@ -676,8 +676,8 @@ fn get_duration(
 fn insert_animation(
     timelines: &mut AtomTimelines,
     instruction: &TimedInstruction,
-    start_time: Fraction,
-    duration: Fraction,
+    start_time: f64,
+    duration: f64,
     visual: &VisualConfig,
 ) {
     fn add_operation(
@@ -707,15 +707,15 @@ fn insert_animation(
         }
     }
 
-    let time = start_time.f32();
+    let time = start_time as f32;
     if let Some(position) = get_position(instruction) {
         // The next instruction may start at this endpoint. Round both times on the same clock.
-        let move_duration = (start_time + duration).f32() - time;
+        let move_duration = (start_time + duration) as f32 - time;
         timelines
             .position
             .add((time, move_duration, (), AtomPosition::Exact(position)));
     }
-    let duration = duration.f32();
+    let duration = duration as f32;
     match instruction {
         TimedInstruction::Load { .. } => {
             add_load_store(timelines, time, duration, true);

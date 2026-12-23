@@ -26,7 +26,7 @@ In Rust, remove the `naviz-import` dependency. Pass native program bytes as
 
 The configuration lexer and parser now handle styles only. Pass architecture
 bytes to `ArchitectureConfig::from_json`. Use `InitOptions::architecture` to
-select an architecture at startup.
+select an architecture at startup. `Animator::duration()` now returns `f64`.
 
 The repository uses the filename without `.json` as the architecture ID. For
 example, `example.json` has the ID `example`.
