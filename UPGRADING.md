@@ -8,16 +8,16 @@ of changes including minor and patch releases, please refer to the
 
 ### Native MQT QMAP programs
 
-MQT NAViz now reads neutral-atom architectures from JSON files. Older
-`.namachine` files are incompatible. Open the same architecture file you passed
-to MQT QMAP together with the resulting `.naviz` program. For a saved `.na`
-mapping from the MQT QMAP NALAC compiler, use **File → Import** in
+MQT NAViz now uses the same JSON architecture format as the zoned compilers in
+MQT QMAP. Older `.namachine` files are incompatible. Open the architecture file
+you passed to the compiler together with the resulting `.naviz` program. For a
+saved `.na` mapping from the MQT QMAP NALAC compiler, use **File → Import** in
 [MQT NAViz 0.3.2].
 
-In Python, pass the contents of the native program to `export_video` as
-`input_data` and the JSON text as `architecture`. Use
-`Repository.architectures()` to look up an architecture by ID. Remove calls to
-`default_import_settings` and omit the `import_options` argument.
+In Python, pass the program to `export_video` as `input_data` and the contents
+of the architecture file as `architecture`. Use `Repository.architectures()` to
+look up an architecture by ID. Remove calls to `default_import_settings` and
+omit the `import_options` argument.
 
 In Rust, remove the `naviz-import` dependency. Pass native program bytes as
 `Some(bytes)` in `InitOptions::input` in place of `Some((None, bytes))`.

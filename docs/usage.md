@@ -2,13 +2,13 @@
 
 ## Standalone Application
 
-Choose **Architectures → Open** to load the architecture file (`.json`), then
+Choose **Architectures → Open** to load the architecture file, then
 **File → Open** to load the matching `.naviz` program. Playback starts
 automatically. Use the progress bar to pause or move through the animation, and
 **Styles** to change its appearance. See {doc}`file_format` for the file
 formats.
 
-### Visualize a circuit from MQT QMAP
+### Visualize a Circuit from MQT QMAP
 
 Download the
 {download}`architecture file <../animator/examples/qmap/rotation.json>` and the

@@ -1,4 +1,4 @@
-//! Read neutral-atom architectures from JSON files.
+//! Read architecture files in JSON format.
 
 use super::{
     error::{Error, ErrorKind},
@@ -193,7 +193,7 @@ impl ArchitectureConfig {
         Ok(read_json::<Label>(bytes)?.name)
     }
 
-    /// Read a neutral-atom architecture and expand its trap arrays.
+    /// Read an architecture and expand its trap arrays.
     pub fn from_json(bytes: &[u8]) -> Result<Self, Error> {
         let Object(file) = read_json::<Object<ArchitectureFile>>(bytes)?;
         if file.version != 1 {

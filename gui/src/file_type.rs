@@ -37,7 +37,7 @@ impl FileFilter for FileType {
     fn name(&self) -> &'static str {
         match self {
             FileType::Instructions => "NAViz instructions",
-            FileType::Architecture => "Neutral-atom architecture",
+            FileType::Architecture => "Architecture",
             FileType::Style => "NAViz style",
         }
     }

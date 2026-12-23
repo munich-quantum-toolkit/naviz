@@ -29,8 +29,8 @@ of neutral atom quantum computers. It is available at
 - Instant playback of the loaded input neutral atom quantum computation
 - Export of the visualization as a video
 - Scrubbable timeline to navigate through the visualization
-- Customizable neutral-atom architectures
-- Playback of MQT QMAP zoned programs with global RY, local RZ and CZ gates
+- Customizable architectures
+- Playback of MQT QMAP zoned programs with global RY, local RZ, and CZ gates
 - Fully customizable visualization style and clean predefined styles
 
 If you have any questions, feel free to create a

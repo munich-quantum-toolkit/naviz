@@ -14,7 +14,7 @@
 | `regex`                | A regex; Must be enclosed in `^`, `$`                        | `^atom.*$`, `^Foo:Bar$`           |
 | `boolean`              | A boolean (`true`/`false`) value                             | `true`, `false`                   |
 
-### Type aliases
+### Type Aliases
 
 | Alias      | Type                    | Description                                                                     |
 | ---------- | ----------------------- | ------------------------------------------------------------------------------- |
@@ -22,12 +22,12 @@
 | `target`   | `id \| set(target)`     | A target (i.e., a zone, an atom, or a set containing multiple targets)          |
 | `time`     | `number`                | A time; can also be one of the [relative times](#automatic-time--relative-time) |
 
-## Neutral-atom architectures
+## Architecture Configuration
 
-MQT NAViz reads neutral-atom architectures from JSON files. The architecture ID
-is the filename without `.json`. For example, `rotation.json` has the ID
-`rotation`. The `name` field sets the display name. MQT QMAP can compile a
-circuit using this same file.
+MQT NAViz and the zoned compilers in MQT QMAP use the same JSON architecture
+file. The architecture ID is the filename without the `.json` extension. For
+example, `rotation.json` has the ID `rotation`. The `name` field sets the
+display name.
 
 ```{literalinclude} ../animator/examples/qmap/rotation.json
 :language: json
@@ -45,7 +45,7 @@ Each entry in `zones` gives a target `id` and inclusive bounds `from` and `to`.
 Each position is an `[x, y]` pair. A CZ targets atoms in the specified zones
 that have another targeted atom within the interaction radius.
 
-### Trap arrays
+### Trap Arrays
 
 Use `storage` for storage arrays and `array_pairs` for pairs of equally sized
 entanglement arrays. Traps at matching row and column indices form a CZ pair.
@@ -73,7 +73,7 @@ calibration does not set playback times.
 Visual configuration can be specified in a `.nastyle`-file. It contains the
 following blocks:
 
-### Display-name
+### Display Name
 
 A human-readable name for the style can be set in the `name`-field.
 
@@ -163,7 +163,7 @@ operation {
 }
 ```
 
-### Traps and shuttles
+### Traps and Shuttles
 
 The `machine` block in a style file controls how traps and shuttles look.
 
@@ -302,7 +302,7 @@ viewport {
 Some properties can be set using special directives. These directives start with
 the `#`-character.
 
-#### Target architectures
+#### Target Architectures
 
 Use `#target` to list the architectures a program supports. Give each
 architecture ID on a separate line. The ID must be a valid program identifier.
@@ -335,7 +335,7 @@ starting-time is specified after an `@`-character at the start of the line.
 @<time> <instruction>
 ```
 
-#### Loading an atom
+#### Loading an Atom
 
 An atom can be loaded at its current position using the `load`-command,
 optionally with a load target position.
@@ -344,7 +344,7 @@ optionally with a load target position.
 @<time> load [position] <id>
 ```
 
-#### Storing an atom
+#### Storing an Atom
 
 An atom can be loaded at its current position using the `store`-command,
 optionally with a load target position.
@@ -353,7 +353,7 @@ optionally with a load target position.
 @<time> store [position] <id>
 ```
 
-#### Moving an atom
+#### Moving an Atom
 
 An atom can be moved to a new position using the `move`-command.
 
@@ -361,7 +361,7 @@ An atom can be moved to a new position using the `move`-command.
 @<time> move <position> <id>
 ```
 
-#### `rz`-operation
+#### RZ Operation
 
 The `rz`-operation can be applied to a target using the `rz`-command.
 
@@ -369,7 +369,7 @@ The `rz`-operation can be applied to a target using the `rz`-command.
 @<time> rz <number> <target>
 ```
 
-#### `ry`-operation
+#### RY Operation
 
 The `ry`-operation can be applied to a target using the `ry`-command.
 
@@ -377,7 +377,7 @@ The `ry`-operation can be applied to a target using the `ry`-command.
 @<time> ry <number> <target>
 ```
 
-#### `cz`-operation
+#### CZ Operation
 
 The `cz`-operation can be applied to a target using the `cz`-command.
 
@@ -450,7 +450,7 @@ instructions.
 Comments in files are ignored. They can be used to document the code or to
 temporarily ignore parts of the instructions.
 
-### Single-line comments
+### Single-Line Comments
 
 Single-line comments start at `//` and go to the end of the line.
 
@@ -460,7 +460,7 @@ atom (0, 0) atom0 // This is also a comment, but the instruction is executed
 // atom (0, 0) atom0 // The instruction is commented out and ignored
 ```
 
-### Multi-line comments
+### Multi-Line Comments
 
 Multi-line comments start at `/*` and go to the next `*/`.
 

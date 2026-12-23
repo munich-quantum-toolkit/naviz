@@ -73,8 +73,8 @@ pub mod pynaviz {
 
     /// Export the program in ``input_data`` to ``output`` at the given resolution and frame rate.
     ///
-    /// Pass the contents of the JSON file as ``architecture`` and the contents of the
-    /// ``.nastyle`` file as ``style``. You can also get both from ``Repository`` by ID.
+    /// Pass the contents of the architecture file as ``architecture`` and the contents
+    /// of the style file as ``style``. You can also get both from ``Repository`` by ID.
     #[pyfunction]
     pub fn export_video(
         input_data: &str,
@@ -92,7 +92,7 @@ pub mod pynaviz {
             .map_err(|_| ParseError::new_err("Failed to convert input to instructions"))?;
 
         let architecture = ArchitectureConfig::from_json(architecture.as_bytes())
-            .map_err(|e| ParseError::new_err(format!("Invalid neutral-atom architecture: {e}")))?;
+            .map_err(|e| ParseError::new_err(format!("Invalid architecture: {e}")))?;
 
         // Visual config
         let style = naviz_parser::config::lexer::lex(style)

@@ -25,6 +25,6 @@ def export_video(
 ) -> None:
     """Export the program in ``input_data`` to ``output`` at the given resolution and frame rate.
 
-    Pass the contents of the JSON file as ``architecture`` and the contents of the
-    ``.nastyle`` file as ``style``. You can also get both from ``Repository`` by ID.
+    Pass the contents of the architecture file as ``architecture`` and the contents
+    of the style file as ``style``. You can also get both from ``Repository`` by ID.
     """
