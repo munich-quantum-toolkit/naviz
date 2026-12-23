@@ -6,7 +6,10 @@ use super::{
 };
 use fraction::{CheckedAdd, CheckedMul, Fraction};
 use itertools::Itertools;
-use serde::{de::Error as _, Deserialize, Deserializer};
+use serde::{
+    de::{DeserializeOwned, Error as _},
+    Deserialize, Deserializer,
+};
 use serde_json::Number;
 use std::collections::{HashMap, HashSet};
 
@@ -95,6 +98,11 @@ fn point<'de, D: Deserializer<'de>>(input: D) -> Result<Position, D::Error> {
         .ok_or_else(|| D::Error::custom("coordinate exceeds playback range"))
 }
 
+fn read_json<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    serde_json::from_slice(bytes).map_err(|error| ErrorKind::InvalidArchitectureJson(error).into())
+}
+
 impl ArchitectureConfig {
     /// Read a repository label without expanding arrays into individual traps.
     pub fn name_from_json(bytes: &[u8]) -> Result<String, Error> {
@@ -102,15 +110,12 @@ impl ArchitectureConfig {
         struct Label {
             name: String,
         }
-        serde_json::from_slice::<Label>(bytes)
-            .map(|label| label.name)
-            .map_err(|error| ErrorKind::InvalidArchitectureJson(error).into())
+        Ok(read_json::<Label>(bytes)?.name)
     }
 
     /// Read a neutral-atom architecture and expand its trap arrays.
     pub fn from_json(bytes: &[u8]) -> Result<Self, Error> {
-        let file: ArchitectureFile =
-            serde_json::from_slice(bytes).map_err(ErrorKind::InvalidArchitectureJson)?;
+        let file: ArchitectureFile = read_json(bytes)?;
         if file.version != 1 {
             return Err(ErrorKind::Invalid("unsupported architecture version").into());
         }
@@ -400,6 +405,12 @@ mod test {
         let architecture = ArchitectureConfig::from_json(EXAMPLE).expect("Failed to load config");
 
         assert_eq!(architecture, expected);
+        let with_bom = [b"\xef\xbb\xbf".as_slice(), EXAMPLE].concat();
+        assert_eq!(
+            ArchitectureConfig::name_from_json(&with_bom).unwrap(),
+            expected.name
+        );
+        assert_eq!(ArchitectureConfig::from_json(&with_bom).unwrap(), expected);
     }
 
     #[test]
