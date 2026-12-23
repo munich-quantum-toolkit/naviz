@@ -329,9 +329,7 @@ fn format_repository_error(error: &RepositoryError, config_format: &ConfigFormat
                     )
                 }
                 RErr::ConfigReadError(cfg_err) => format!(
-                    "Imported {item_type} file has invalid semantic content.\n\n\
-                    Validation error: {cfg_err}\n\
-                    Check the syntax, required fields, and values."
+                    "Could not import the {item_type} file.\n\n{cfg_err}"
                 ),
                 RErr::IdError => format!(
                     "Imported {item_type} contains invalid or duplicate identifiers.\n\n\

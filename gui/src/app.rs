@@ -511,16 +511,7 @@ impl AppState {
         self.architecture_repository
             .import_architecture_to_user_dir(path)
             .map_err(|e| {
-                use naviz_repository::error::Error as RErr;
-                let loc = match &e {
-                    RErr::LexError(offset, _) | RErr::ParseError(offset, _) => {
-                        std::fs::read_to_string(path)
-                            .ok()
-                            .map(|c| ErrorLocation::from_offset(&c, *offset))
-                    }
-                    _ => None,
-                };
-                Error::Repository(RepositoryError::Import(e, loc), ConfigFormat::Architecture)
+                Error::Repository(RepositoryError::Import(e, None), ConfigFormat::Architecture)
             })?;
         self.update_architectures();
         Ok(())
