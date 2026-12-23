@@ -606,7 +606,7 @@ fn targeted<'a>(
             // as no atom will be added multiple times in the below loop.
             // Therefore, we preallocate this size
             let mut targeted = Vec::with_capacity(in_zone.len());
-            let radius = InteractionRadius::from(architecture.distance.interaction);
+            let radius = InteractionRadius::from(&architecture.distance.interaction);
             for a in 0..in_zone.len() {
                 for b in (a + 1)..in_zone.len() {
                     let (a, a_pos) = &in_zone[a];
@@ -646,8 +646,8 @@ fn get_duration(
     time: f64,
 ) -> f64 {
     match instruction {
-        TimedInstruction::Load { .. } => architecture.time.load.f64(),
-        TimedInstruction::Store { .. } => architecture.time.store.f64(),
+        TimedInstruction::Load { .. } => architecture.time.load,
+        TimedInstruction::Store { .. } => architecture.time.store,
         TimedInstruction::Move { position, id } => (|| {
             let start = atoms
                 .iter()
@@ -659,16 +659,16 @@ fn get_duration(
 
             Some(
                 ConstantJerkFixedMaxVelocity::new_fixed(MaxVelocity(
-                    architecture.movement.max_speed.f32(),
+                    architecture.movement.max_speed as f32,
                 ))
                 .duration((), 0., distance as f32),
             )
         })()
         .map(f64::from)
         .unwrap_or_default(),
-        TimedInstruction::Rz { .. } => architecture.time.rz.f64(),
-        TimedInstruction::Ry { .. } => architecture.time.ry.f64(),
-        TimedInstruction::Cz { .. } => architecture.time.cz.f64(),
+        TimedInstruction::Rz { .. } => architecture.time.rz,
+        TimedInstruction::Ry { .. } => architecture.time.ry,
+        TimedInstruction::Cz { .. } => architecture.time.cz,
     }
 }
 

@@ -88,12 +88,15 @@ pub(crate) struct InteractionRadius {
     squared: Exact,
 }
 
-impl From<Fraction> for InteractionRadius {
-    fn from(radius: Fraction) -> Self {
-        let exact = Exact::from_fraction(radius);
+impl From<&Exact> for InteractionRadius {
+    fn from(radius: &Exact) -> Self {
+        let value = match radius {
+            Exact::Rational(sign, ratio) if sign.is_positive() => ratio.to_f64().unwrap(),
+            _ => f64::NAN,
+        };
         Self {
-            value: radius.f64(),
-            squared: &exact * &exact,
+            value,
+            squared: radius * radius,
         }
     }
 }

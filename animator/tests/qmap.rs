@@ -75,7 +75,7 @@ fn zoned_circuit_placement_and_gate_targets() {
         let mut prefix = instructions.clone();
         prefix.instructions[0].1.truncate(index);
         let start = Animator::from_architecture(&architecture, style.clone(), prefix).duration();
-        let midpoint = (start + duration.to_f64().unwrap() / 2.) as f32;
+        let midpoint = (start + duration / 2.) as f32;
         let frame = animator.state(midpoint.into());
         let mut targets: Vec<_> = frame
             .atoms
@@ -122,7 +122,7 @@ fn pairs_at_interaction_boundary() {
 #[test]
 fn successive_cz_durations() {
     let mut architecture = architecture();
-    architecture.time.cz = "0.30000000000000004".parse().unwrap();
+    architecture.time.cz = 0.30000000000000004;
     let program = format!(
         "atom (0, 0) atom0\natom (1, 0) atom1\n@900 cz global\n{}",
         "@+ cz global\n".repeat(119)

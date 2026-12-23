@@ -19,6 +19,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- 💥 Use `f64` for playback times and speed so that long sequences of decimal
+  durations no longer overflow the animation clock ([#714]) ([**@denialhaag**])
 - 💥 Use the same JSON architecture file for compilation in MQT QMAP and
   playback in MQT NAViz ([#714]) ([**@denialhaag**])
 

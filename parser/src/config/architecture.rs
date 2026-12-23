@@ -4,7 +4,7 @@ use super::{
     error::{Error, ErrorKind},
     position::Position,
 };
-use fraction::{CheckedAdd, CheckedMul, Fraction};
+use fraction::{BigUint, CheckedAdd, CheckedMul, DynaFraction, Fraction, ToPrimitive};
 use itertools::Itertools;
 use serde::{
     de::{DeserializeOwned, Error as _},
@@ -67,34 +67,57 @@ struct Trap {
     position: Position,
 }
 
-// Keep the decimal digits until conversion to a fraction. Rounding via f64
-// can change the set of atoms within an interaction radius.
-fn fraction(number: Number) -> Option<Fraction> {
+// Read speed and time as doubles, as MQT QMAP does. Geometry keeps the
+// original decimal digits because they can change which atoms interact.
+fn playback_value(number: &Number) -> Option<f64> {
+    number
+        .as_f64()
+        .filter(|v| (1e-19..u64::MAX as f64).contains(v))
+}
+
+fn positive<'de, D: Deserializer<'de>>(input: D) -> Result<f64, D::Error> {
+    playback_value(&Number::deserialize(input)?)
+        .ok_or_else(|| D::Error::custom("expected a positive number in the playback range"))
+}
+
+fn decimal(number: &Number) -> Option<DynaFraction<u64>> {
     let literal = number.as_str();
     let Some((mantissa, exponent)) = literal.split_once(['e', 'E']) else {
         return literal.parse().ok();
     };
-    let value: Fraction = mantissa.parse().ok()?;
+    let value: DynaFraction<u64> = mantissa.parse().ok()?;
     let exponent: i32 = exponent.parse().ok()?;
-    let power = 10u64.checked_pow(exponent.unsigned_abs())?;
-    let factor = if exponent < 0 {
-        Fraction::new(1u64, power)
+    // A larger exponent cannot yield a nonzero coordinate in a u64 ratio.
+    if exponent.unsigned_abs() as usize > mantissa.len() + 19 {
+        return None;
+    }
+    let power = BigUint::from(10u8).pow(exponent.unsigned_abs());
+    let factor = DynaFraction::new(power, 1u64);
+    Some(if exponent < 0 {
+        value / factor
     } else {
-        power.into()
-    };
-    value.checked_mul(&factor)
+        value * factor
+    })
 }
 
-fn positive<'de, D: Deserializer<'de>>(input: D) -> Result<Fraction, D::Error> {
-    fraction(Number::deserialize(input)?)
-        .filter(|value| *value > 0.into())
-        .ok_or_else(|| D::Error::custom("expected a positive number in the playback range"))
+fn radius<'de, D: Deserializer<'de>>(input: D) -> Result<DynaFraction<u64>, D::Error> {
+    let number = Number::deserialize(input)?;
+    playback_value(&number)
+        .and_then(|_| decimal(&number))
+        .ok_or_else(|| D::Error::custom("expected an interaction radius in the playback range"))
 }
 
 fn point<'de, D: Deserializer<'de>>(input: D) -> Result<Position, D::Error> {
     let [x, y] = <[Number; 2]>::deserialize(input)?;
-    fraction(x)
-        .zip(fraction(y))
+    let coordinate = |n: &Number| {
+        let DynaFraction::Rational(sign, ratio) = decimal(n)? else {
+            return None;
+        };
+        let (numerator, denominator) = ratio.into();
+        Fraction::new_generic(sign, numerator.to_u64()?, denominator.to_u64()?)
+    };
+    coordinate(&x)
+        .zip(coordinate(&y))
         .ok_or_else(|| D::Error::custom("coordinate exceeds playback range"))
 }
 
@@ -291,7 +314,7 @@ impl Layout {
 #[serde(deny_unknown_fields)]
 pub struct MovementConfig {
     #[serde(deserialize_with = "positive")]
-    pub max_speed: Fraction,
+    pub max_speed: f64,
 }
 
 #[cfg_attr(test, derive(PartialEq))]
@@ -299,15 +322,15 @@ pub struct MovementConfig {
 #[serde(deny_unknown_fields)]
 pub struct TimeConfig {
     #[serde(deserialize_with = "positive")]
-    pub load: Fraction,
+    pub load: f64,
     #[serde(deserialize_with = "positive")]
-    pub store: Fraction,
+    pub store: f64,
     #[serde(deserialize_with = "positive")]
-    pub ry: Fraction,
+    pub ry: f64,
     #[serde(deserialize_with = "positive")]
-    pub rz: Fraction,
+    pub rz: f64,
     #[serde(deserialize_with = "positive")]
-    pub cz: Fraction,
+    pub cz: f64,
     pub unit: String,
 }
 
@@ -315,8 +338,8 @@ pub struct TimeConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DistanceConfig {
-    #[serde(deserialize_with = "positive")]
-    pub interaction: Fraction,
+    #[serde(deserialize_with = "radius")]
+    pub interaction: DynaFraction<u64>,
     pub unit: String,
 }
 
@@ -355,19 +378,17 @@ mod test {
     fn example() {
         let expected = ArchitectureConfig {
             name: "Name".to_string(),
-            movement: MovementConfig {
-                max_speed: Fraction::new(23u64, 1u64),
-            },
+            movement: MovementConfig { max_speed: 23. },
             time: TimeConfig {
-                load: Fraction::new(21u64, 5u64),
-                store: Fraction::new(12u64, 1u64),
-                ry: Fraction::new(1u64, 10u64),
-                rz: Fraction::new(3u64, 1u64),
-                cz: Fraction::new(1u64, 1u64),
+                load: 4.2,
+                store: 12.,
+                ry: 0.1,
+                rz: 3.,
+                cz: 1.,
                 unit: "us".to_string(),
             },
             distance: DistanceConfig {
-                interaction: Fraction::new(12u64, 1u64),
+                interaction: 12.into(),
                 unit: "um".to_string(),
             },
             zone: HashMap::from([
@@ -490,6 +511,11 @@ mod test {
             architecture.distance.interaction,
             "0.100000000000000001".parse().unwrap()
         );
+        file["movement"]["max_speed"] = serde_json::from_str("100e-20").unwrap();
+        file["time"]["cz"] = serde_json::from_str("0.33333333333333333333").unwrap();
+        let architecture = parse_architecture(&file).unwrap();
+        assert_eq!(architecture.movement.max_speed, 1e-18);
+        assert_eq!(architecture.time.cz, 1. / 3.);
         file["movement"]["max_speed"] = tiny;
         assert!(parse_architecture(&file).is_err());
     }
