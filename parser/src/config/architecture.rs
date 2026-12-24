@@ -77,7 +77,7 @@ struct ArchitectureFile {
     storage: Vec<Array>,
     #[serde(default, deserialize_with = "records")]
     array_pairs: Vec<ArrayPair>,
-    // MQT QMAP uses these fields for compilation only.
+    // Ignore compiler settings during playback.
     #[serde(default, rename = "native_gates")]
     _native_gates: IgnoredAny,
     #[serde(default, rename = "aods")]
@@ -124,8 +124,8 @@ struct Trap {
     position: Position,
 }
 
-// Read speed and time as doubles, as MQT QMAP does. Geometry keeps the
-// original decimal digits because they can change which atoms interact.
+// Read speed and time as f64. Keep the original decimal digits for positions
+// and the interaction radius because rounding can change which atoms interact.
 fn playback_value(number: &Number) -> Option<f64> {
     number
         .as_f64()

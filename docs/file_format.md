@@ -59,7 +59,7 @@ rotation zone. The zone covers all arrays and individual traps. It extends one
 spacing beyond the last site of each array. Omit the explicit `global` zone when
 you use arrays.
 
-For playback you can also list individual traps in `traps`, for example
+For playback, you can also list individual traps in `traps`, for example
 `[{"id": "trap0", "position": [0, 0]}]`. If the file contains only individual
 traps, declare each zone explicitly. MQT QMAP's zoned compilers require arrays
 and zones with `"role": "cz"`.
