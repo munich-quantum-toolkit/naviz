@@ -4,6 +4,7 @@ use super::{
     error::{Error, ErrorKind},
     position::Position,
 };
+use crate::input::lexer::{token::token, Token};
 use fraction::{BigUint, CheckedAdd, CheckedMul, DynaFraction, Fraction, ToPrimitive};
 use itertools::Itertools;
 use serde::{
@@ -208,6 +209,12 @@ impl ArchitectureConfig {
             trap: HashMap::new(),
         };
         for Zone { id, from, to, .. } in file.zones {
+            let mut input = id.as_str();
+            if !matches!(token(&mut input), Ok(Token::Identifier(_))) || !input.is_empty() {
+                return Err(
+                    ErrorKind::Invalid("expected a zone ID usable as a gate target").into(),
+                );
+            }
             if from.0 > to.0 || from.1 > to.1 {
                 return Err(ErrorKind::Invalid("reversed zone bounds").into());
             }
@@ -530,6 +537,8 @@ mod test {
             json!({"version":2}),
             json!({"zone":[]}),
             json!({"movement":[30]}),
+            json!({"zones":[{"id":"false_zone","from":[0,0],"to":[1,1]}]}),
+            json!({"zones":[{"id":"cz-0","from":[0,0],"to":[1,1]}]}),
             json!({"zones":[{"id":"a","from":[0,0],"to":[1,1],"role":"storage"}]}),
             json!({"storage":[]}),
             json!({"storage":[a,a]}),

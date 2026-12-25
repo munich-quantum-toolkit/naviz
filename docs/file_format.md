@@ -42,8 +42,11 @@ The following fields control playback.
   `um`. Speed uses distance per unit of time.
 
 Each entry in `zones` gives a target `id` and inclusive bounds `from` and `to`.
-Each position is an `[x, y]` pair. A CZ targets atoms in the specified zones
-that have another targeted atom within the interaction radius.
+Choose a zone ID that the program can use as one identifier. Start with a letter
+or `_` and use only ASCII letters, digits and `_`. The parser reads the prefixes
+`true` and `false` as Boolean values. Each position is an `[x, y]` pair. A CZ
+targets atoms in the specified zones that have another targeted atom within the
+interaction radius.
 
 ### Trap Arrays
 

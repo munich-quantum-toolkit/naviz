@@ -14,6 +14,10 @@ you passed to the compiler together with the resulting `.naviz` program. For a
 saved `.na` mapping from the MQT QMAP NALAC compiler, use **File → Import** in
 [MQT NAViz 0.3.2].
 
+Rename zones whose IDs cannot be read as a single instruction identifier. For
+example, use `cz_left` instead of `cz-left`. Update the targets in any saved
+programs that use the old ID.
+
 In Python, pass the program to `export_video` as `input_data` and the contents
 of the architecture file as `architecture`. Use `Repository.architectures()` to
 look up an architecture by ID. Remove calls to `default_import_settings` and

@@ -19,6 +19,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- 🐛 Reject zone IDs that cannot be used in a program ([#714])
+  ([**@burgholzer**])
 - 💥 Use `f64` for playback times and speed so that long sequences of decimal
   durations no longer overflow the animation clock ([#714]) ([**@denialhaag**])
 - 💥 Use one JSON architecture file for playback and for zoned compilation in
