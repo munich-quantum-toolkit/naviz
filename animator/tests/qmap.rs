@@ -101,6 +101,8 @@ fn pairs_at_interaction_boundary() {
         ("0, 0", "0.100000001, 0", "0.1", 0),
         ("0, 0", "0.035, 0.012", "0.037", 2),
         ("0, 0", "0.100000000000000001, 0", "0.1", 0),
+        // Integer offsets follow the compiler's double-precision comparison.
+        ("0, 0", "0, 1", "0.99999999999999999", 2),
         ("0, 0", "1, 1", "1.41421356", 0),
         ("0, 0", "1, 1", "1.41421357", 2),
         ("0, 0", "2, 3", "3.605551275463989", 2),
@@ -124,6 +126,27 @@ fn pairs_at_interaction_boundary() {
             .count();
         assert_eq!(targets, expected);
     }
+}
+
+#[test]
+fn cz_highlights_every_atom_with_a_targeted_neighbor() {
+    let style = style();
+    let resting_radius = style.atom.radius.to_f32().unwrap();
+    // The middle atom has two neighbors. Each isolated atom shares an axis with atom4.
+    let program = "atom (40, 0) atom0
+                   atom (12, 16) atom1
+                   atom (0, 40) atom2
+                   atom (6, 8) atom3
+                   atom (0, 0) atom4
+                   @+ cz global";
+    let animator = animate(&architecture(), program, style);
+    let frame = animator.state(0.5.into());
+    let highlighted: Vec<_> = frame
+        .atoms
+        .iter()
+        .map(|a| a.size > resting_radius)
+        .collect();
+    assert_eq!(highlighted, [false, true, false, true, true]);
 }
 
 #[test]

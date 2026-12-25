@@ -64,6 +64,14 @@ impl GatePosition {
         Self(x + &dx * &progress, y + &dy * &progress)
     }
 
+    pub(crate) fn axis(&self, vertical: bool) -> &Exact {
+        if vertical {
+            &self.1
+        } else {
+            &self.0
+        }
+    }
+
     pub(crate) fn within_radius(&self, other: &Self, radius: &InteractionRadius) -> bool {
         let dx = &self.0 - &other.0;
         let dy = &self.1 - &other.1;
@@ -86,6 +94,7 @@ impl GatePosition {
 pub(crate) struct InteractionRadius {
     value: f64,
     squared: Exact,
+    pub(crate) width: Exact,
 }
 
 impl From<&Exact> for InteractionRadius {
@@ -97,6 +106,9 @@ impl From<&Exact> for InteractionRadius {
         Self {
             value,
             squared: radius * radius,
+            // Integer offsets use f64 and may round down into range. Fractional
+            // offsets use the exact radius, even below one micrometer.
+            width: radius.clone().max(Exact::from(value.next_up() as u64)),
         }
     }
 }

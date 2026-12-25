@@ -19,6 +19,7 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⚡️ Skip distant atoms when finding CZ targets ([#714]) ([**@burgholzer**])
 - 🐛 Reject zone IDs that cannot be used in a program ([#714])
   ([**@burgholzer**])
 - 💥 Use `f64` for playback times and speed so that long sequences of decimal

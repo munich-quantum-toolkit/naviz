@@ -557,84 +557,74 @@ fn targeted<'a>(
     architecture: &'a ArchitectureConfig,
 ) -> impl Iterator<Item = &'a mut Atom> {
     let time = (start_time as f32).into();
-    enum Match<'a> {
-        /// Match a single atom by ID
-        Atom(&'a str),
-        /// Match multiple atoms by id or zones by config
-        AtomsOrZones {
-            atoms: Vec<&'a str>,
-            zones: Vec<&'a naviz_parser::config::architecture::ZoneConfig>,
-        },
-        /// Match by index
-        Index(Vec<usize>),
-    }
-    let m = match instruction {
-        // Instructions that only target individual atoms
+    let (targets, zones): (&[String], Vec<_>) = match instruction {
         TimedInstruction::Load { id, .. }
         | TimedInstruction::Store { id, .. }
-        | TimedInstruction::Move { id, .. } => Match::Atom(id),
-        // Instructions that target arbitrary targets
-        TimedInstruction::Rz { targets, .. } | TimedInstruction::Ry { targets, .. } => {
-            Match::AtomsOrZones {
-                zones: targets
-                    .iter()
-                    .filter_map(|id| architecture.zone.get(id))
-                    .collect(),
-                atoms: targets.iter().map(AsRef::as_ref).collect(),
-            }
-        }
-        // Instructions that target arbitrary targets and require interaction distance
-        TimedInstruction::Cz { targets, .. } => {
-            let zones: Vec<_> = targets
+        | TimedInstruction::Move { id, .. } => (std::slice::from_ref(id), vec![]),
+        TimedInstruction::Rz { targets, .. }
+        | TimedInstruction::Ry { targets, .. }
+        | TimedInstruction::Cz { targets } => (
+            targets,
+            targets
                 .iter()
                 .filter_map(|id| architecture.zone.get(id))
-                .collect();
-
-            // Get the position for each atom (identified by index) that is targeted at the start_time
-            let in_zone: Vec<_> = atoms
-                .iter()
-                .enumerate()
-                .filter_map(|(idx, a)| {
-                    let position = a.timelines.gate_position(time);
-                    (targets.contains(&a.id) || zones.iter().any(|zone| position.in_zone(zone)))
-                        .then_some((idx, position))
-                })
-                .collect();
-
-            // Generate the targeted atom indices using nested loop.
-            // Assuming that at any time only clusters of two atoms exist,
-            // at most all atoms will be added to this vector
-            // as no atom will be added multiple times in the below loop.
-            // Therefore, we preallocate this size
-            let mut targeted = Vec::with_capacity(in_zone.len());
-            let radius = InteractionRadius::from(&architecture.distance.interaction);
-            for a in 0..in_zone.len() {
-                for b in (a + 1)..in_zone.len() {
-                    let (a, a_pos) = &in_zone[a];
-                    let (b, b_pos) = &in_zone[b];
-                    // Two atoms are close -> add both
-                    if a_pos.within_radius(b_pos, &radius) {
-                        targeted.push(*a);
-                        targeted.push(*b);
-                    }
-                }
-            }
-            Match::Index(targeted)
-        }
+                .collect(),
+        ),
     };
+    let cz = matches!(instruction, TimedInstruction::Cz { .. }).then(|| {
+        let mut in_zone: Vec<_> = atoms
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, a)| {
+                let position = a.timelines.gate_position(time);
+                (targets.contains(&a.id) || zones.iter().any(|zone| position.in_zone(zone)))
+                    .then_some((idx, position))
+            })
+            .collect();
+
+        let mut targeted = vec![false; atoms.len()];
+        let radius = InteractionRadius::from(&architecture.distance.interaction);
+        // Sweep along the longer axis so columns work as well as rows.
+        let span = |vertical| {
+            let coords = in_zone.iter().map(|(_, p)| p.axis(vertical));
+            Some(coords.clone().max()? - coords.min()?)
+        };
+        let vertical = span(true) > span(false);
+        in_zone.sort_unstable_by(|a, b| a.1.axis(vertical).cmp(b.1.axis(vertical)));
+        let mut first = 0;
+        for (i, (a, a_pos)) in in_zone.iter().enumerate() {
+            if targeted[*a] {
+                continue;
+            }
+            let key = a_pos.axis(vertical);
+            let left = key - &radius.width;
+            let right = key + &radius.width;
+            while first < i && in_zone[first].1.axis(vertical) < &left {
+                first += 1;
+            }
+            if let Some((b, _)) = in_zone[first..]
+                .iter()
+                .take_while(|(_, p)| p.axis(vertical) <= &right)
+                .find(|(b, b_pos)| a != b && a_pos.within_radius(b_pos, &radius))
+            {
+                targeted[*a] = true;
+                targeted[*b] = true;
+            }
+        }
+        targeted
+    });
     atoms
         .iter_mut()
         .enumerate()
-        .filter(move |(idx, a)| match &m {
-            Match::Atom(id) => &a.id == id,
-            Match::AtomsOrZones { atoms, zones } => {
-                atoms.contains(&&*a.id)
+        .filter(move |(idx, a)| match &cz {
+            Some(targeted) => targeted[*idx],
+            None => {
+                targets.contains(&a.id)
                     || (!zones.is_empty() && {
                         let position = a.timelines.gate_position(time);
                         zones.iter().any(|zone| position.in_zone(zone))
                     })
             }
-            Match::Index(indices) => indices.contains(idx),
         })
         .map(|(_, a)| a)
 }
