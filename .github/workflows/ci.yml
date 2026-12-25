@@ -21,16 +21,29 @@ jobs:
     with:
       extend-default-filters: |
         {
-          "docs": ["Cargo.toml", "Cargo.lock", "{animator,renderer,repository,state,video}/**"],
+          "docs": [
+            "Cargo.toml",
+            "Cargo.lock",
+            "{animator,renderer,repository,state,video}/**"
+          ],
           "python-tests": [
-            "Cargo.toml", "Cargo.lock", "{animator,parser,renderer,repository,state,video}/**",
-            ".github/workflows/python-lint.yml", "rust-toolchain.toml"
+            "Cargo.toml",
+            "Cargo.lock",
+            "{animator,parser,renderer,repository,state,video}/**",
+            ".github/workflows/python-lint.yml",
+            "rust-toolchain.toml"
           ],
           "python-linter": [
-            "Cargo.toml", "Cargo.lock", "{animator,parser,renderer,repository,state,video}/**",
-            ".github/workflows/python-lint.yml", "rust-toolchain.toml"
+            "Cargo.toml",
+            "Cargo.lock",
+            "{animator,parser,renderer,repository,state,video}/**",
+            ".github/workflows/python-lint.yml",
+            "rust-toolchain.toml"
           ],
-          "cd": [".github/workflows/publish-crates.yaml", ".github/workflows/python-packaging.yml"]
+          "cd": [
+            ".github/workflows/publish-crates.yaml",
+            ".github/workflows/python-packaging.yml"
+          ]
         }
     permissions:
       pull-requests: read
