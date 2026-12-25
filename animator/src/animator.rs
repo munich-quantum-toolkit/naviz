@@ -258,11 +258,9 @@ impl Animator {
             content_extent.3 = content_extent.3.max(y);
         }
 
-        // Add margin to extent
-        content_extent.0 -= visual.coordinate.margin;
-        content_extent.1 -= visual.coordinate.margin;
-        content_extent.2 += visual.coordinate.margin;
-        content_extent.3 += visual.coordinate.margin;
+        // Apply the display margin after conversion so full-range fractions cannot overflow.
+        let margin = visual.coordinate.margin.f64();
+        let (left, top, right, bottom) = content_extent;
 
         // Draw zones and list them in the legend in the same order on every export.
         let mut zones: Vec<_> = architecture.zone.iter().collect();
@@ -434,8 +432,11 @@ impl Animator {
                 },
             },
             content_extent: (
-                (content_extent.0.f32(), content_extent.1.f32()),
-                (content_extent.2.f32(), content_extent.3.f32()),
+                ((left.f64() - margin) as f32, (top.f64() - margin) as f32),
+                (
+                    (right.f64() + margin) as f32,
+                    (bottom.f64() + margin) as f32,
+                ),
             ),
             legend: LegendConfig {
                 font: FontConfig {

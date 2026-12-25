@@ -94,6 +94,7 @@ fn pairs_at_interaction_boundary() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
     let mut architecture = architecture();
+    architecture.zone.get_mut("global").unwrap().to = (u64::MAX.into(), u64::MAX.into());
     for (first, second, radius, expected) in [
         ("0, 0", "0.1, 0", "0.1", 2),
         ("0.2, 0", "0.8, 0", "0.6", 2),
@@ -104,6 +105,12 @@ fn pairs_at_interaction_boundary() {
         ("0, 0", "1, 1", "1.41421357", 2),
         ("0, 0", "2, 3", "3.605551275463989", 2),
         ("0, 0", "1, 5", "5.0990195135927845", 2),
+        (
+            "9223372036854775808, 9223372036854775808",
+            "9223372036854775814, 9223372036854775816",
+            "10",
+            2,
+        ),
     ] {
         let program = format!("atom ({first}) atom0\natom ({second}) atom1\n@+ cz global\n");
         architecture.distance.interaction = radius.parse().unwrap();
