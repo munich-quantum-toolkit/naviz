@@ -53,8 +53,8 @@ type IdOrManualPersistence = IdOrManual<String, Arc<[u8]>>;
 /// Can be passed to [App::new_with_init][crate::App::new_with_init].
 #[derive(Default)]
 pub struct InitOptions<'a> {
-    /// The machine to load
-    pub machine: Option<IdOrManualInit<'a>>,
+    /// The architecture to load
+    pub architecture: Option<IdOrManualInit<'a>>,
     /// The style to load
     pub style: Option<IdOrManualInit<'a>>,
     /// Native MQT NAViz instructions to load.
@@ -66,7 +66,7 @@ impl InitOptions<'_> {
     /// Values in `other` take precedence.
     pub fn merge(self, other: Self) -> Self {
         Self {
-            machine: other.machine.or(self.machine),
+            architecture: other.architecture.or(self.architecture),
             style: other.style.or(self.style),
             input: other.input.or(self.input),
         }
@@ -76,8 +76,8 @@ impl InitOptions<'_> {
 /// Persistent values stored by the application
 #[derive(Serialize, Deserialize, Default)]
 pub(crate) struct Persistence {
-    /// The last used machine
-    pub machine: Option<IdOrManualPersistence>,
+    /// The last used architecture
+    pub architecture: Option<IdOrManualPersistence>,
     /// The last used style
     pub style: Option<IdOrManualPersistence>,
 }
@@ -94,7 +94,7 @@ impl Persistence {
 impl<'a> From<&'a Persistence> for InitOptions<'a> {
     fn from(value: &'a Persistence) -> Self {
         Self {
-            machine: value.machine.as_ref().map(IdOrManual::as_deref),
+            architecture: value.architecture.as_ref().map(IdOrManual::as_deref),
             style: value.style.as_ref().map(IdOrManual::as_deref),
             ..Default::default()
         }

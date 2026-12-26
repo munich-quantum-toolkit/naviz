@@ -37,9 +37,9 @@ pub struct MenuBar {
 enum MenuEvent {
     /// A file of the specified [FileType] with the specified content was opened
     FileOpen(FileType, Vec<u8>),
-    /// The machine at the specified `path` should be imported
+    /// The architecture at the specified `path` should be imported
     #[cfg(not(target_arch = "wasm32"))]
-    ImportMachine(PathBuf),
+    ImportArchitecture(PathBuf),
     /// The style at the specified `path` should be imported
     #[cfg(not(target_arch = "wasm32"))]
     ImportStyle(PathBuf),
@@ -51,12 +51,12 @@ impl MenuEvent {
         Self::FileOpen(file_type, handle.read().await)
     }
 
-    /// Creates a [MenuEvent::ImportMachine] or [MenuEvent::ImportStyle] for [MenuBar::choose_file]
+    /// Creates a [MenuEvent::ImportArchitecture] or [MenuEvent::ImportStyle] for [MenuBar::choose_file]
     #[cfg(not(target_arch = "wasm32"))]
     async fn file_import(file_type: FileType, handle: FileHandle) -> Self {
         match file_type {
             FileType::Instructions => panic!("Unable to import instructions"),
-            FileType::Machine => Self::ImportMachine(handle.path().to_owned()),
+            FileType::Architecture => Self::ImportArchitecture(handle.path().to_owned()),
             FileType::Style => Self::ImportStyle(handle.path().to_owned()),
         }
     }
@@ -146,7 +146,7 @@ impl MenuBar {
             match event {
                 MenuEvent::FileOpen(file_type, data) => state.open_by_type(file_type, &data),
                 #[cfg(not(target_arch = "wasm32"))]
-                MenuEvent::ImportMachine(path) => state.import_machine(&path),
+                MenuEvent::ImportArchitecture(path) => state.import_architecture(&path),
                 #[cfg(not(target_arch = "wasm32"))]
                 MenuEvent::ImportStyle(path) => state.import_style(&path),
             }
@@ -200,8 +200,14 @@ impl MenuBar {
                 }
             });
 
-            // Machine selection
-            selection_menu::draw::<selection_menu::Machine>(state, ui, future_helper, self, errors);
+            // Architecture selection
+            selection_menu::draw::<selection_menu::Architecture>(
+                state,
+                ui,
+                future_helper,
+                self,
+                errors,
+            );
 
             // Style selection
             selection_menu::draw::<selection_menu::Style>(state, ui, future_helper, self, errors);
@@ -290,7 +296,7 @@ impl MenuBar {
 }
 
 mod selection_menu {
-    //! Module containing the top-menus for selecting styles or machines.
+    //! Module containing the top-menus for selecting styles or architectures.
     //! The [Menu]-trait specifies what should be displayed and how updates should be handled.
     //! The menu can be drawn by passing one such struct to [draw].
 
@@ -307,27 +313,27 @@ mod selection_menu {
         fn selected(state: &AppState) -> Option<&str>;
     }
 
-    /// Selection-menu for the machines.
-    pub struct Machine;
-    impl Menu for Machine {
-        const NAME: &str = "Machines";
-        const FILE_TYPE: FileType = FileType::Machine;
+    /// Selection-menu for the architectures.
+    pub struct Architecture;
+    impl Menu for Architecture {
+        const NAME: &str = "Architectures";
+        const FILE_TYPE: FileType = FileType::Architecture;
         fn set(state: &mut AppState, id: &str) -> Result<()> {
-            state.set_machine(id)
+            state.set_architecture(id)
         }
         #[cfg(not(target_arch = "wasm32"))]
         fn remove(state: &mut AppState, id: &str) -> Result<()> {
-            state.remove_machine(id)
+            state.remove_architecture(id)
         }
         #[cfg(target_arch = "wasm32")]
         fn remove(_state: &mut AppState, _id: &str) -> Result<()> {
-            unimplemented!("Cannot remove machines in web")
+            unimplemented!("Cannot remove architectures in web")
         }
         fn items(state: &AppState) -> impl Iterator<Item = (&str, &str, bool)> {
-            state.get_machines()
+            state.get_architectures()
         }
         fn selected(state: &AppState) -> Option<&str> {
-            state.get_current_machine_id()
+            state.get_current_architecture_id()
         }
     }
 

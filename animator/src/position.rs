@@ -2,7 +2,7 @@ use std::ops::{Add, Mul};
 
 use crate::to_float::ToFloat;
 use fraction::{CheckedSub, DynaFraction, Fraction, One, Ratio, Sign, ToPrimitive};
-use naviz_parser::config::machine::ZoneConfig;
+use naviz_parser::config::architecture::ZoneConfig;
 
 /// Keyframes retain the coordinates declared by the program until a frame is interpolated.
 #[derive(Clone, Copy)]
@@ -64,6 +64,14 @@ impl GatePosition {
         Self(x + &dx * &progress, y + &dy * &progress)
     }
 
+    pub(crate) fn axis(&self, vertical: bool) -> &Exact {
+        if vertical {
+            &self.1
+        } else {
+            &self.0
+        }
+    }
+
     pub(crate) fn within_radius(&self, other: &Self, radius: &InteractionRadius) -> bool {
         let dx = &self.0 - &other.0;
         let dy = &self.1 - &other.1;
@@ -86,14 +94,21 @@ impl GatePosition {
 pub(crate) struct InteractionRadius {
     value: f64,
     squared: Exact,
+    pub(crate) width: Exact,
 }
 
-impl From<Fraction> for InteractionRadius {
-    fn from(radius: Fraction) -> Self {
-        let exact = Exact::from_fraction(radius);
+impl From<&Exact> for InteractionRadius {
+    fn from(radius: &Exact) -> Self {
+        let value = match radius {
+            Exact::Rational(sign, ratio) if sign.is_positive() => ratio.to_f64().unwrap(),
+            _ => f64::NAN,
+        };
         Self {
-            value: radius.f64(),
-            squared: &exact * &exact,
+            value,
+            squared: radius * radius,
+            // Integer offsets use f64 and may round down into range. Fractional
+            // offsets use the exact radius, even below one micrometer.
+            width: radius.clone().max(Exact::from(value.next_up() as u64)),
         }
     }
 }

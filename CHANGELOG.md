@@ -12,10 +12,20 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Read storage and paired trap arrays from `.namachine` files ([#711])
-  ([**@denialhaag**], [**@burgholzer**])
-- ✨ Add a four-atom MQT QMAP example with a global RY, a local RZ and two CZ
+- ✨ Add support for storage arrays and pairs of entanglement arrays ([#711],
+  [#714]) ([**@denialhaag**], [**@burgholzer**])
+- ✨ Add a four-atom MQT QMAP example with a global RY, a local RZ, and two CZ
   gates ([#698]) ([**@denialhaag**], [**@burgholzer**])
+
+### Changed
+
+- ⚡️ Skip distant atoms when finding CZ targets ([#714]) ([**@burgholzer**])
+- 🐛 Reject zone IDs that cannot be used in a program ([#714])
+  ([**@burgholzer**])
+- 💥 Use `f64` for playback times and speed so that long sequences of decimal
+  durations no longer overflow the animation clock ([#714]) ([**@denialhaag**])
+- 💥 Use one JSON architecture file for playback and for zoned compilation in
+  MQT QMAP ([#714]) ([**@denialhaag**])
 
 ### Removed
 
@@ -38,6 +48,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#714]: https://github.com/munich-quantum-toolkit/naviz/pull/714
 [#711]: https://github.com/munich-quantum-toolkit/naviz/pull/711
 [#698]: https://github.com/munich-quantum-toolkit/naviz/pull/698
 

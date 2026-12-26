@@ -9,7 +9,7 @@ use std::{
 
 use eframe::egui_wgpu::CallbackTrait;
 use log::error;
-use naviz_parser::config::{machine::MachineConfig, visual::VisualConfig};
+use naviz_parser::config::{architecture::ArchitectureConfig, visual::VisualConfig};
 use naviz_renderer::renderer::Renderer;
 use naviz_repository::Repository;
 use naviz_state::{config::Config, state::State};
@@ -20,7 +20,7 @@ use crate::{
     animator_adapter::{AnimatorAdapter, AnimatorState},
     aspect_panel::AspectPanel,
     canvas::{CanvasContent, EmptyCanvas, WgpuCanvas},
-    current_machine::CurrentMachine,
+    current_architecture::CurrentArchitecture,
     error::{
         ConfigError, ConfigFormat, Error, ErrorLocation, InputError, InputType, RepositoryError,
         RepositoryLoadSource, Result,
@@ -47,9 +47,9 @@ pub struct App {
 /// Is contained in the [App].
 pub struct AppState {
     animator_adapter: AnimatorAdapter,
-    machine_repository: Repository,
+    architecture_repository: Repository,
     style_repository: Repository,
-    current_machine: CurrentMachine,
+    current_architecture: CurrentArchitecture,
     current_style_id: Option<String>,
     persistence: Persistence,
     cache: AppCache,
@@ -58,8 +58,8 @@ pub struct AppState {
 /// Caches some states of the app for operations such as sorting.
 #[derive(Default)]
 struct AppCache {
-    /// sorted machine list
-    machines: Vec<(String, String, bool)>,
+    /// sorted architecture list
+    architectures: Vec<(String, String, bool)>,
     /// sorted style list
     styles: Vec<(String, String, bool)>,
 }
@@ -78,10 +78,14 @@ impl AppCache {
             .map(|(id, name, removable)| (id.as_str(), name.as_str(), *removable))
     }
 
-    /// Updates the cached list of machines from the passed machine-[Repository] and the passed list of compatible machine-IDs
-    pub fn update_machines(&mut self, machine_repository: &Repository, compatible: &[String]) {
-        self.machines = Self::materialize(machine_repository);
-        self.machines
+    /// Refresh the list of architectures and show compatible ones first.
+    pub fn update_architectures(
+        &mut self,
+        architecture_repository: &Repository,
+        compatible: &[String],
+    ) {
+        self.architectures = Self::materialize(architecture_repository);
+        self.architectures
             .sort_by(|(a_id, a_name, _), (b_id, b_name, _)| {
                 compatible
                     .contains(a_id)
@@ -98,9 +102,9 @@ impl AppCache {
             .sort_by(|(_, a_name, _), (_, b_name, _)| a_name.cmp(b_name));
     }
 
-    /// Gets the (cached and sorted) list of machines
-    pub fn machines(&self) -> impl Iterator<Item = (&str, &str, bool)> {
-        Self::iter(&self.machines)
+    /// Gets the (cached and sorted) list of architectures
+    pub fn architectures(&self) -> impl Iterator<Item = (&str, &str, bool)> {
+        Self::iter(&self.architectures)
     }
 
     /// Gets the (cached and sorted) list of styles
@@ -184,12 +188,12 @@ impl AppState {
     /// Create a new instance of the [AppState].
     /// Errors will be piped to the passed [Errors].
     fn new(errors: &mut Errors) -> Self {
-        let mut machine_repository = Repository::empty()
-            .bundled_machines()
+        let mut architecture_repository = Repository::empty()
+            .bundled_architectures()
             .map_err(|e| {
                 Error::Repository(
                     RepositoryError::Load(RepositoryLoadSource::Bundled, e),
-                    ConfigFormat::Machine,
+                    ConfigFormat::Architecture,
                 )
             })
             .pipe(errors, Repository::empty);
@@ -205,12 +209,12 @@ impl AppState {
 
         // Load user-dirs only on non-web builds as there is no filesystem on web
         if !WEB {
-            machine_repository = machine_repository
-                .user_dir_machines()
+            architecture_repository = architecture_repository
+                .user_dir_architectures()
                 .map_err(|e| {
                     Error::Repository(
                         RepositoryError::Load(RepositoryLoadSource::UserDir, e),
-                        ConfigFormat::Machine,
+                        ConfigFormat::Architecture,
                     )
                 })
                 .pipe(errors, Repository::empty);
@@ -227,20 +231,20 @@ impl AppState {
 
         let mut app = Self {
             animator_adapter: AnimatorAdapter::default(),
-            machine_repository,
+            architecture_repository,
             style_repository,
-            current_machine: Default::default(),
+            current_architecture: Default::default(),
             current_style_id: None,
             persistence: Default::default(),
             cache: Default::default(),
         };
 
-        app.update_machines();
+        app.update_architectures();
         app.update_styles();
 
-        // Load any machine as default (if any machine is available)
-        if let Some((id, machine)) = app.machine_repository.try_get_any() {
-            app.set_loaded_machine(Some(id.to_string()), machine);
+        // Load a default architecture if one is available.
+        if let Some((id, architecture)) = app.architecture_repository.try_get_any() {
+            app.set_loaded_architecture(Some(id.to_string()), architecture);
         }
         // Load any style as default (if any style is available)
         if let Some((id, style)) = app.style_repository.try_get_any() {
@@ -259,10 +263,10 @@ impl AppState {
             app.open(data).pipe_void(errors);
         }
 
-        if let Some(machine) = init_options.machine {
-            match machine {
-                IdOrManual::Id(machine_id) => app.set_machine(machine_id),
-                IdOrManual::Manual(data) => app.set_machine_manually(data),
+        if let Some(architecture) = init_options.architecture {
+            match architecture {
+                IdOrManual::Id(architecture_id) => app.set_architecture(architecture_id),
+                IdOrManual::Manual(data) => app.set_architecture_manually(data),
             }
             .pipe_void(errors)
         }
@@ -342,8 +346,8 @@ impl AppState {
         let input = naviz_parser::input::concrete::Instructions::new(input)
             .map_err(|e| Error::FileOpen(InputType::Instruction(InputError::Convert(e))))?;
         self.animator_adapter.set_instructions(input);
-        self.update_machines(); // update compatible machines
-        self.select_compatible_machine()?;
+        self.update_architectures(); // update compatible architectures
+        self.select_compatible_architecture()?;
         Ok(())
     }
 
@@ -351,109 +355,73 @@ impl AppState {
     pub fn open_by_type(&mut self, file_type: FileType, data: &[u8]) -> Result<()> {
         match file_type {
             FileType::Instructions => self.open(data),
-            FileType::Machine => self.set_machine_manually(data),
+            FileType::Architecture => self.set_architecture_manually(data),
             FileType::Style => self.set_style_manually(data),
         }
     }
 
-    /// Selects any compatible machine for the currently opened machine.
-    /// Returns `true` if a compatible machine could be found and was loaded,
-    /// or `false` otherwise.
-    pub fn select_compatible_machine(&mut self) -> Result<bool> {
-        if let Some(instructions) = self.animator_adapter.get_instructions() {
-            if instructions.directives.targets.is_empty() {
-                // No targets specified => no machine is compatible => cannot load any
-                return Ok(false);
-            }
-
-            if self
-                .current_machine
-                .compatible_with(&instructions.directives.targets)
-            {
-                // compatible machine already loaded
-                return Ok(true);
-            }
-
-            // Machine is not compatible or not set => load compatible machine
-
-            // Find some compatible machine
-            let compatible_machine = instructions
-                .directives
-                .targets
-                .iter()
-                .find(|id| self.machine_repository.has(id));
-            if let Some(id) = compatible_machine {
-                // compatible machine exists => load machine
-                self.set_machine(id.clone().as_str())?;
-                return Ok(true);
-            }
-
-            // failed to find a compatible machine
+    /// Keep a compatible architecture or load the first available target.
+    pub fn select_compatible_architecture(&mut self) -> Result<bool> {
+        let Some(instructions) = self.animator_adapter.get_instructions() else {
+            return Ok(false);
+        };
+        let targets = &instructions.directives.targets;
+        if targets.is_empty() {
             return Ok(false);
         }
-        // No instructions loaded =>cannot set any compatible machine
-        Ok(false)
+        if self.current_architecture.compatible_with(targets) {
+            return Ok(true);
+        }
+        let Some(id) = targets
+            .iter()
+            .find(|id| self.architecture_repository.has(id))
+        else {
+            return Ok(false);
+        };
+        self.set_architecture(id.clone())?;
+        Ok(true)
     }
 
-    /// Sets the machine to the one with the specified `id`
-    pub fn set_machine(&mut self, id: impl Into<String>) -> Result<()> {
+    /// Load an architecture from the repository by ID.
+    pub fn set_architecture(&mut self, id: impl Into<String>) -> Result<()> {
         let id = id.into();
-        let machine = self
-            .machine_repository
+        let architecture = self
+            .architecture_repository
             .get(&id)
             .ok_or(Error::Repository(
                 RepositoryError::Search,
-                ConfigFormat::Machine,
+                ConfigFormat::Architecture,
             ))?
-            .map_err(|e| Error::Repository(RepositoryError::Open(e), ConfigFormat::Machine))?;
-        self.set_loaded_machine(Some(id.clone()), machine);
-        // keep machine in persistence
-        self.persistence.machine = Some(IdOrManual::Id(id));
+            .map_err(|e| Error::Repository(RepositoryError::Open(e), ConfigFormat::Architecture))?;
+        self.set_loaded_architecture(Some(id.clone()), architecture);
+        self.persistence.architecture = Some(IdOrManual::Id(id));
         Ok(())
     }
 
-    /// Sets the current machine to `machine` with the optional `id`.
-    /// If `id` is [None], the machine is assumed to be set manually.
-    fn set_loaded_machine(&mut self, id: Option<impl Into<String>>, machine: MachineConfig) {
+    /// An architecture opened manually has no repository ID.
+    fn set_loaded_architecture(
+        &mut self,
+        id: Option<impl Into<String>>,
+        architecture: ArchitectureConfig,
+    ) {
         let id = id.map(Into::into);
-        self.current_machine = id
+        self.current_architecture = id
             .clone()
-            .map(CurrentMachine::Id)
-            .unwrap_or(CurrentMachine::Manual);
-        self.animator_adapter.set_machine_config(machine);
+            .map(CurrentArchitecture::Id)
+            .unwrap_or(CurrentArchitecture::Manual);
+        self.animator_adapter.set_architecture_config(architecture);
     }
 
-    /// Set the current machine to the one specified in `data`.
-    pub fn set_machine_manually(&mut self, data: &[u8]) -> Result<()> {
-        let machine = str::from_utf8(data).map_err(|e| {
+    /// Load an architecture from JSON bytes.
+    pub fn set_architecture_manually(&mut self, data: &[u8]) -> Result<()> {
+        let architecture = ArchitectureConfig::from_json(data).map_err(|e| {
             Error::FileOpen(InputType::Config(
-                ConfigFormat::Machine,
-                ConfigError::UTF8(e),
-            ))
-        })?;
-        let machine = naviz_parser::config::lexer::lex(machine).map_err(|e| {
-            let loc = ErrorLocation::from_offset(machine, e.offset());
-            Error::FileOpen(InputType::Config(
-                ConfigFormat::Machine,
-                ConfigError::Lex(e.into_inner(), Some(loc)),
-            ))
-        })?;
-        let machine = naviz_parser::config::parser::parse(&machine).map_err(|e| {
-            Error::FileOpen(InputType::Config(
-                ConfigFormat::Machine,
-                ConfigError::Parse(e.into_inner(), None),
-            ))
-        })?;
-        let machine: naviz_parser::config::generic::Config = machine.into();
-        let machine: MachineConfig = machine.try_into().map_err(|e| {
-            Error::FileOpen(InputType::Config(
-                ConfigFormat::Machine,
+                ConfigFormat::Architecture,
                 ConfigError::Convert(e),
             ))
         })?;
-        self.set_loaded_machine(None::<String>, machine);
-        // keep machine in persistence
-        self.persistence.machine = Some(IdOrManual::Manual(data.into()));
+        self.set_loaded_architecture(None::<String>, architecture);
+        self.persistence.architecture = Some(IdOrManual::Manual(data.into()));
         Ok(())
     }
 
@@ -512,11 +480,10 @@ impl AppState {
         Ok(())
     }
 
-    /// Gets the ID of the currently selected machine
-    /// or [None] if the current machine does not have an ID
+    /// Return the repository ID of the current architecture, if any.
     /// (i.e., is loaded from memory).
-    pub fn get_current_machine_id(&self) -> Option<&str> {
-        self.current_machine.id()
+    pub fn get_current_architecture_id(&self) -> Option<&str> {
+        self.current_architecture.id()
     }
 
     /// Gets the ID of the currently selected style
@@ -526,10 +493,9 @@ impl AppState {
         self.current_style_id.as_deref()
     }
 
-    /// Gets the list of loaded machines.
-    /// Will be sorted by name and compatible machines will be at the top.
-    pub fn get_machines(&self) -> impl Iterator<Item = (&str, &str, bool)> {
-        self.cache.machines()
+    /// List architectures by name, with compatible ones first.
+    pub fn get_architectures(&self) -> impl Iterator<Item = (&str, &str, bool)> {
+        self.cache.architectures()
     }
 
     /// Gets the list of loaded styles sorted by name.
@@ -537,26 +503,17 @@ impl AppState {
         self.cache.styles()
     }
 
-    /// Imports a machine to the repository by the specified `path`.
+    /// Import an architecture file into the repository.
     /// The id will be set to the file name.
-    /// See [Repository::import_machine_to_user_dir].
+    /// See [Repository::import_architecture_to_user_dir].
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn import_machine(&mut self, path: &Path) -> Result<()> {
-        self.machine_repository
-            .import_machine_to_user_dir(path)
+    pub fn import_architecture(&mut self, path: &Path) -> Result<()> {
+        self.architecture_repository
+            .import_architecture_to_user_dir(path)
             .map_err(|e| {
-                use naviz_repository::error::Error as RErr;
-                let loc = match &e {
-                    RErr::LexError(offset, _) | RErr::ParseError(offset, _) => {
-                        std::fs::read_to_string(path)
-                            .ok()
-                            .map(|c| ErrorLocation::from_offset(&c, *offset))
-                    }
-                    _ => None,
-                };
-                Error::Repository(RepositoryError::Import(e, loc), ConfigFormat::Machine)
+                Error::Repository(RepositoryError::Import(e, None), ConfigFormat::Architecture)
             })?;
-        self.update_machines();
+        self.update_architectures();
         Ok(())
     }
 
@@ -583,13 +540,15 @@ impl AppState {
         Ok(())
     }
 
-    /// Removes an imported machine from the repository.
+    /// Removes an imported architecture from the repository.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn remove_machine(&mut self, id: &str) -> Result<()> {
-        self.machine_repository
+    pub fn remove_architecture(&mut self, id: &str) -> Result<()> {
+        self.architecture_repository
             .remove_from_user_dir(id)
-            .map_err(|e| Error::Repository(RepositoryError::Remove(e), ConfigFormat::Machine))?;
-        self.update_machines();
+            .map_err(|e| {
+                Error::Repository(RepositoryError::Remove(e), ConfigFormat::Architecture)
+            })?;
+        self.update_architectures();
         Ok(())
     }
 
@@ -623,10 +582,10 @@ impl AppState {
         }
     }
 
-    /// Updates the cached list of machines.
-    fn update_machines(&mut self) {
-        self.cache.update_machines(
-            &self.machine_repository,
+    /// Updates the cached list of architectures.
+    fn update_architectures(&mut self) {
+        self.cache.update_architectures(
+            &self.architecture_repository,
             self.animator_adapter
                 .get_instructions()
                 .map(|i| i.directives.targets.as_slice())
@@ -640,7 +599,7 @@ impl AppState {
     }
 
     /// Returns whether a visualization is currently loaded:
-    /// Some machine and style is selected and some instructions are loaded.
+    /// An architecture, a style, and instructions are loaded.
     pub fn visualization_loaded(&self) -> bool {
         self.animator_adapter.all_inputs_set()
     }

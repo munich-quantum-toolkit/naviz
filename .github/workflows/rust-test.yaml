@@ -61,9 +61,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libz3-dev
-          rm rotation.naviz rotation.namachine
+          rm rotation.naviz
           uv run generate.py
-          git diff --exit-code -- rotation.naviz rotation.namachine
+          git diff --exit-code -- rotation.json rotation.naviz
       - name: Run Rust tests
         run: cargo test --color=always --all-features --target=${{ matrix.target }}
       - name: Check standalone video crate
