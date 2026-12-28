@@ -1,4 +1,4 @@
-//! Read architecture files in JSON format.
+//! Load JSON architecture files.
 
 use super::{
     error::{Error, ErrorKind},
@@ -185,7 +185,7 @@ fn read_json<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Error> {
 }
 
 impl ArchitectureConfig {
-    /// Read a repository label without expanding arrays into individual traps.
+    /// Read the architecture name from JSON bytes without expanding the trap arrays.
     pub fn name_from_json(bytes: &[u8]) -> Result<String, Error> {
         #[derive(Deserialize)]
         struct Label {
@@ -194,7 +194,7 @@ impl ArchitectureConfig {
         Ok(read_json::<Label>(bytes)?.name)
     }
 
-    /// Read an architecture and expand its trap arrays.
+    /// Load an architecture from JSON bytes and expand its trap arrays.
     pub fn from_json(bytes: &[u8]) -> Result<Self, Error> {
         let Object(file) = read_json::<Object<ArchitectureFile>>(bytes)?;
         if file.version != 1 {

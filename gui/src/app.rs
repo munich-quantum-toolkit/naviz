@@ -481,14 +481,11 @@ impl AppState {
     }
 
     /// Return the repository ID of the current architecture, if any.
-    /// (i.e., is loaded from memory).
     pub fn get_current_architecture_id(&self) -> Option<&str> {
         self.current_architecture.id()
     }
 
-    /// Gets the ID of the currently selected style
-    /// or [None] if the current style does not have an ID
-    /// (i.e., is loaded from memory).
+    /// Return the repository ID of the current style, if any.
     pub fn get_current_style_id(&self) -> Option<&str> {
         self.current_style_id.as_deref()
     }
@@ -504,7 +501,7 @@ impl AppState {
     }
 
     /// Import an architecture file into the repository.
-    /// The id will be set to the file name.
+    /// The architecture ID is the filename without the `.json` extension.
     /// See [Repository::import_architecture_to_user_dir].
     #[cfg(not(target_arch = "wasm32"))]
     pub fn import_architecture(&mut self, path: &Path) -> Result<()> {
@@ -517,8 +514,8 @@ impl AppState {
         Ok(())
     }
 
-    /// Imports a style to the repository by the specified `path`.
-    /// The id will be set to the file name.
+    /// Import a style file into the repository.
+    /// The style ID is the filename without the `.nastyle` extension.
     /// See [Repository::import_style_to_user_dir].
     #[cfg(not(target_arch = "wasm32"))]
     pub fn import_style(&mut self, path: &Path) -> Result<()> {

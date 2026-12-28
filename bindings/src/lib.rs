@@ -58,7 +58,9 @@ pub mod pynaviz {
             ))
         }
 
-        /// Get a config entry by ``identifier`` from this repository.
+        /// Return the contents of the configuration file as a string.
+        ///
+        /// Return ``None`` if the repository has no entry for ``identifier``.
         pub fn get(&self, identifier: &str) -> PyResult<Option<String>> {
             if let Some(content) = self.0.get_raw(identifier) {
                 let content = content
@@ -73,8 +75,8 @@ pub mod pynaviz {
 
     /// Export the program in ``input_data`` to ``output`` at the given resolution and frame rate.
     ///
-    /// Pass the contents of the architecture file as ``architecture`` and the contents
-    /// of the style file as ``style``. You can also get both from ``Repository`` by ID.
+    /// Pass the architecture as a JSON string and the style as a string.
+    /// You can also retrieve both from ``Repository`` by ID.
     #[pyfunction]
     pub fn export_video(
         input_data: &str,
