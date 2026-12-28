@@ -16,11 +16,11 @@
 
 ### Type Aliases
 
-| Alias      | Type                    | Description                                                                     |
-| ---------- | ----------------------- | ------------------------------------------------------------------------------- |
-| `position` | `tuple(number, number)` | A position                                                                      |
-| `target`   | `id \| set(target)`     | A target (i.e., a zone, an atom, or a set containing multiple targets)          |
-| `time`     | `number`                | A time; can also be one of the [relative times](#automatic-time--relative-time) |
+| Alias      | Type                    | Description                                                                    |
+| ---------- | ----------------------- | ------------------------------------------------------------------------------ |
+| `position` | `tuple(number, number)` | A position                                                                     |
+| `target`   | `id \| set(target)`     | A target (i.e., a zone, an atom, or a set containing multiple targets)         |
+| `time`     | `number`                | A time; can also be one of the [relative times](#automatic-time-relative-time) |
 
 ## Architecture Configuration
 
@@ -47,6 +47,10 @@ or `_` and use only ASCII letters, digits and `_`. The parser reads the prefixes
 `true` and `false` as Boolean values. Each position is an `[x, y]` pair. A CZ
 targets atoms in the specified zones that have another targeted atom within the
 interaction radius.
+
+MQT NAViz checks zone bounds and the interaction radius when a gate starts. If
+an atom is moving, the gate uses its position at that time. A gate that starts
+when the move ends uses the destination.
 
 ### Trap Arrays
 
@@ -358,7 +362,11 @@ optionally with a load target position.
 
 #### Moving an Atom
 
-An atom can be moved to a new position using the `move`-command.
+An atom can be moved to a new position using the `move`-command. Its minimum
+duration is `1.5 * distance / movement.max_speed`. MQT NAViz measures the
+distance from the atom's position when the move starts. In a
+[normal group](#grouping), the move lasts as long as the group's longest
+instruction.
 
 ```text
 @<time> move <position> <id>
@@ -382,7 +390,10 @@ The `ry`-operation can be applied to a target using the `ry`-command.
 
 #### CZ Operation
 
-The `cz`-operation can be applied to a target using the `cz`-command.
+The `cz`-operation can be applied to a target using the `cz`-command. When both
+coordinate differences are integers, MQT NAViz uses the same double-precision
+distance calculation as MQT QMAP. Otherwise, it compares the squared distance
+and squared interaction radius exactly.
 
 ```text
 @<time> cz <target>
@@ -390,7 +401,7 @@ The `cz`-operation can be applied to a target using the `cz`-command.
 
 ### Syntactic Sugar
 
-#### Automatic Time / Relative Time
+#### Automatic Time (Relative Time)
 
 The time may be specified relative to the start or the end of the previous
 operation.

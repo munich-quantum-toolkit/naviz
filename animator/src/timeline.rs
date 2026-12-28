@@ -7,6 +7,7 @@
 //! the new [Keyframe] will take precedence
 //! (which leads to a jump to the previous [Keyframe]'s [value][Keyframe::value]
 //! at the start of the new [Keyframe]).
+//! If several keyframes start at the same time, the last one added takes precedence.
 
 use ordered_float::OrderedFloat;
 
@@ -187,72 +188,42 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
         }
     }
 
-    /// Searches the keyframes for the index of the passed time.
-    /// See [slice::binary_search] for more information on the return type.
-    fn search_time(&self, time: Time) -> Result<usize, usize> {
-        self.keyframes.binary_search_by_key(&&time, Keyframe::time)
+    /// Returns the index after all keyframes starting at or before `time`.
+    fn insertion_index(&self, time: Time) -> usize {
+        self.keyframes
+            .partition_point(|keyframe| keyframe.time <= time)
     }
 
-    /// Finds the index for the keyframe that is active during the passed time.
-    /// This does not take the keyframe's duration into account,
-    /// meaning that the keyframe may already be finished
-    /// (though no other keyframe would be active in that case).
-    fn find_idx(&self, time: Time) -> Option<usize> {
-        match self.search_time(time) {
-            Ok(idx) => Some(idx),
-            Err(idx) => idx.checked_sub(1),
-        }
-    }
-
-    /// Gets the value at the passed time.
-    /// Will interpolate the keyframe.
+    /// Gets the interpolated value at the passed time.
     pub fn get(&self, time: Time) -> T {
-        self.sample(
-            time,
-            |value| value,
-            |fraction, argument, from, to| {
-                self.interpolation_function
-                    .interpolate(fraction, argument, from, to)
-            },
-        )
-    }
-
-    /// Sample the same keyframes with a different output type.
-    pub(crate) fn sample<U>(
-        &self,
-        time: Time,
-        endpoint: impl Fn(T) -> U,
-        interpolate: impl Fn(Time, A, T, T) -> U,
-    ) -> U {
-        let idx = self.find_idx(time);
-        if let Some(idx) = idx {
-            let keyframe = &self.keyframes[idx];
-            let to = keyframe.value;
-            let from = idx
-                .checked_sub(1)
-                .map(|i| &self.keyframes[i])
-                .map(|k| I::ENDPOINT.get(self.default, k.value))
-                .unwrap_or(self.default);
-            let duration = keyframe.duration.as_f32().into();
-            let keyframe_relative_time = time - keyframe.time; // time inside keyframe
-            if keyframe_relative_time >= duration {
-                // outside of keyframe: return endpoint
-                return endpoint(I::ENDPOINT.get(from, to));
-            }
-            let fraction = keyframe_relative_time / duration;
-            interpolate(fraction, keyframe.argument, from, to)
-        } else {
-            endpoint(self.default)
+        let i = self.insertion_index(time);
+        let Some((keyframe, earlier)) = self.keyframes[..i].split_last() else {
+            return self.default;
+        };
+        let from = earlier
+            .last()
+            .map(|k| I::ENDPOINT.get(self.default, k.value))
+            .unwrap_or(self.default);
+        let elapsed = time - keyframe.time;
+        let duration = keyframe.duration.as_f32().into();
+        if elapsed >= duration {
+            return I::ENDPOINT.get(from, keyframe.value);
         }
+        self.interpolation_function.interpolate(
+            elapsed / duration,
+            keyframe.argument,
+            from,
+            keyframe.value,
+        )
     }
 
     /// Adds a keyframe into this [Timeline]
     pub fn add(&mut self, keyframe: impl Into<Keyframe<A, T, Dur>>) -> &mut Self {
         let keyframe = keyframe.into();
-        if self.keyframes.last().is_none_or(|last| last < &keyframe) {
+        if self.keyframes.last().is_none_or(|last| last <= &keyframe) {
             self.keyframes.push(keyframe);
         } else {
-            let index = self.search_time(keyframe.time).unwrap_or_else(|i| i);
+            let index = self.insertion_index(keyframe.time);
             self.keyframes.insert(index, keyframe);
         }
         self

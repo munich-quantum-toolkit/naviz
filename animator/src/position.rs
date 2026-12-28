@@ -1,67 +1,139 @@
 use std::ops::{Add, Mul};
 
 use crate::to_float::ToFloat;
-use fraction::{CheckedSub, DynaFraction, Fraction, One, Ratio, Sign};
-use naviz_parser::config::architecture::ZoneConfig;
+use fraction::{DynaFraction, One, Sign, Zero};
+use naviz_parser::config::{architecture::ZoneConfig, position::Position as Coordinates};
 
-/// Keyframes retain the coordinates declared by the program until a frame is interpolated.
+/// A playback position, rounded to [f32] after interpolation.
 #[derive(Clone, Copy)]
-pub(crate) enum AtomPosition {
-    Exact((Fraction, Fraction)),
-    Interpolated(f64, f64),
-}
+pub(crate) struct AtomPosition(pub f64, pub f64);
 
-impl AtomPosition {
-    pub(crate) fn coordinates(self) -> (f64, f64) {
-        match self {
-            Self::Exact((x, y)) => (x.f64(), y.f64()),
-            Self::Interpolated(x, y) => (x, y),
-        }
-    }
-
-    pub(crate) fn distance(self, other: Self) -> f64 {
-        if let (Self::Exact((x, y)), Self::Exact((other_x, other_y))) = (self, other) {
-            let delta = |a: Fraction, b: Fraction| {
-                a.checked_sub(&b)
-                    .map_or_else(|| a.f64() - b.f64(), |delta| delta.f64())
-            };
-            return delta(x, other_x).hypot(delta(y, other_y));
-        }
-        let (x, y) = self.coordinates();
-        let (other_x, other_y) = other.coordinates();
-        (x - other_x).hypot(y - other_y)
-    }
-
-    pub(crate) fn gate_position(self) -> GatePosition {
-        match self {
-            Self::Exact((x, y)) => GatePosition(Exact::from_fraction(x), Exact::from_fraction(y)),
-            Self::Interpolated(x, y) => GatePosition(exact_float(x), exact_float(y)),
-        }
+impl From<Coordinates> for AtomPosition {
+    fn from((x, y): Coordinates) -> Self {
+        Self(x.f64(), y.f64())
     }
 }
 
-// Input coordinates fit in u64 fractions. Their differences and squares can need larger integers.
-type Exact = DynaFraction<u64>;
+/// A fraction that can grow beyond `u64` when adding times or squaring distances.
+pub(crate) type Exact = DynaFraction<u64>;
 
-fn exact_float(value: f64) -> Exact {
-    let Some(ratio) = Ratio::from_float(value) else {
-        return Exact::from_fraction(Fraction::from(value));
-    };
-    let (numerator, denominator) = ratio.into();
-    Exact::new_generic(Sign::Plus, numerator, denominator).expect("a finite float is a ratio")
+/// Converts the shortest decimal representation of `value` to a fraction.
+/// `Fraction::from` rounds small positive durations below [f64::EPSILON] to zero.
+pub(crate) fn decimal(value: f64) -> Exact {
+    value.to_string().parse().expect("finite playback value")
 }
 
-/// A position at the start of a gate, including positions between two keyframes.
-pub(crate) struct GatePosition(Exact, Exact);
+struct Move {
+    start: Exact,
+    end: Exact,
+    to: Coordinates,
+}
 
-impl GatePosition {
-    pub(crate) fn interpolate(from: AtomPosition, to: AtomPosition, progress: f32) -> Self {
-        let Self(x, y) = from.gate_position();
-        let Self(to_x, to_y) = to.gate_position();
-        let progress = exact_float(progress.into());
-        let dx = &to_x - &x;
-        let dy = &to_y - &y;
-        Self(x + &dx * &progress, y + &dy * &progress)
+/// An atom's motion before rounding times and positions for playback.
+pub(crate) struct Motion {
+    initial: Coordinates,
+    moves: Vec<Move>,
+}
+
+impl Motion {
+    /// Starts a motion history at `initial`.
+    pub(crate) fn new(initial: Coordinates) -> Self {
+        Self {
+            initial,
+            moves: Vec::new(),
+        }
+    }
+
+    /// Returns the index after all moves that start at or before `time`.
+    fn insertion_index(&self, time: &Exact) -> usize {
+        if self.moves.last().is_none_or(|m| &m.start <= time) {
+            self.moves.len()
+        } else {
+            self.moves.partition_point(|m| &m.start <= time)
+        }
+    }
+
+    /// Inserts a move in order of its start time.
+    pub(crate) fn add(&mut self, start: Exact, end: Exact, to: Coordinates) {
+        let i = self.insertion_index(&start);
+        self.moves.insert(i, Move { start, end, to });
+    }
+
+    /// Returns the last declared position and the move in progress, if any.
+    fn segment(&self, time: &Exact) -> (Coordinates, Option<&Move>) {
+        let i = self.insertion_index(time);
+        let Some((current, earlier)) = self.moves[..i].split_last() else {
+            return (self.initial, None);
+        };
+        if time >= &current.end {
+            return (current.to, None);
+        }
+        let from = earlier.last().map_or(self.initial, |m| m.to);
+        (from, (time > &current.start).then_some(current))
+    }
+
+    /// Checks the gate's zones at the scheduled time, unless the gate names the atom.
+    pub(crate) fn gate_target(
+        &self,
+        time: &Exact,
+        zones: &[&ZoneConfig],
+        direct: bool,
+    ) -> Option<ScheduledPosition> {
+        let (from, active) = self.segment(time);
+        // Check resting atoms in the original coordinate type.
+        if active.is_none() {
+            let (x, y) = from;
+            let selected = direct
+                || zones
+                    .iter()
+                    .any(|z| z.from.0 <= x && x <= z.to.0 && z.from.1 <= y && y <= z.to.1);
+            return selected.then(|| ScheduledPosition::at(from, None, time));
+        }
+        let position = ScheduledPosition::at(from, active, time);
+        (direct || zones.iter().any(|zone| position.in_zone(zone))).then_some(position)
+    }
+
+    /// Gets the distance to `destination` for a move starting at `time`.
+    pub(crate) fn distance_at(&self, time: &Exact, destination: Coordinates) -> Exact {
+        let (from, active) = self.segment(time);
+        let ScheduledPosition(x, y) = ScheduledPosition::at(from, active, time);
+        let dx = Exact::from_fraction(destination.0) - x;
+        let dy = Exact::from_fraction(destination.1) - y;
+        // A single-axis displacement between declared positions is exact.
+        if active.is_none() {
+            if dx.is_zero() {
+                return dy.abs();
+            }
+            if dy.is_zero() {
+                return dx.abs();
+            }
+        }
+        // Diagonals can have irrational lengths. Bound the precision of interrupted
+        // moves too, since each interpolation cubes the previous denominator.
+        decimal(dx.f64().hypot(dy.f64()))
+    }
+}
+
+/// An atom's position at the start of an instruction.
+pub(crate) struct ScheduledPosition(Exact, Exact);
+
+impl ScheduledPosition {
+    fn at(from: Coordinates, active: Option<&Move>, time: &Exact) -> Self {
+        let Some(current) = active else {
+            return Self(Exact::from_fraction(from.0), Exact::from_fraction(from.1));
+        };
+        // The constant-jerk curve with zero speed at both ends is 3u² - 2u³.
+        let u = (time - &current.start) / (&current.end - &current.start);
+        let progress = &u * &u * (Exact::from(3) - &u * Exact::from(2));
+        let interpolate = |a, b| {
+            let a = Exact::from_fraction(a);
+            let delta = &Exact::from_fraction(b) - &a;
+            a + &delta * &progress
+        };
+        Self(
+            interpolate(from.0, current.to.0),
+            interpolate(from.1, current.to.1),
+        )
     }
 
     pub(crate) fn coordinates(&self) -> [f64; 2] {
