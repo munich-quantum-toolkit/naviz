@@ -9,7 +9,7 @@ use std::{
 use fraction::Fraction;
 use naviz_parser::{
     config::{
-        architecture::ArchitectureConfig,
+        architecture::{ArchitectureConfig, ZoneConfig as Zone},
         visual::{
             LeftRightPosition, OperationConfigConfigConfig, TopBottomPosition, VisualConfig,
             ZoneConfigConfig,
@@ -101,13 +101,25 @@ impl AtomTimelines {
         )
     }
 
-    fn gate_position(&self, time: Time) -> GatePosition {
+    /// Check resting atoms in their original precision. Interpolation needs wider fractions.
+    fn gate_target(&self, time: Time, zones: &[&Zone], direct: bool) -> Option<GatePosition> {
+        let select =
+            |p: GatePosition| (direct || zones.iter().any(|zone| p.in_zone(zone))).then_some(p);
         self.position.sample(
             time,
-            AtomPosition::gate_position,
+            |position| match position {
+                AtomPosition::Exact((x, y)) => {
+                    let selected = direct
+                        || zones
+                            .iter()
+                            .any(|z| z.from.0 <= x && x <= z.to.0 && z.from.1 <= y && y <= z.to.1);
+                    selected.then(|| position.gate_position())
+                }
+                _ => select(position.gate_position()),
+            },
             |fraction, (), from, to| {
                 let progress = ConstantJerkFixedAverageVelocity().interpolate(fraction, (), 0., 1.);
-                GatePosition::interpolate(from, to, progress)
+                select(GatePosition::interpolate(from, to, progress))
             },
         )
     }
@@ -585,9 +597,10 @@ fn targeted<'a>(
             .iter()
             .enumerate()
             .filter_map(|(idx, a)| {
-                let position = a.timelines.gate_position(time);
-                (targets.contains(&a.id) || zones.iter().any(|zone| position.in_zone(zone)))
-                    .then(|| (idx, position.coordinates(), position))
+                let position = a
+                    .timelines
+                    .gate_target(time, &zones, targets.contains(&a.id))?;
+                Some((idx, position.coordinates(), position))
             })
             .collect();
 
@@ -630,10 +643,7 @@ fn targeted<'a>(
             Some(targeted) => targeted[*idx],
             None => {
                 targets.contains(&a.id)
-                    || (!zones.is_empty() && {
-                        let position = a.timelines.gate_position(time);
-                        zones.iter().any(|zone| position.in_zone(zone))
-                    })
+                    || (!zones.is_empty() && a.timelines.gate_target(time, &zones, false).is_some())
             }
         })
         .map(|(_, a)| &mut a.timelines)

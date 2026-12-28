@@ -233,9 +233,19 @@ fn rotation_zone_includes_its_decimal_boundary() {
     let resting_radius = style.atom.radius.to_f32().unwrap();
     let mut architecture = architecture();
     architecture.zone.get_mut("global").unwrap().to.0 = "0.1".parse().unwrap();
-    let program = "atom (0.1, 0) atom0\natom (0.100000000000000001, 0) atom1\n@0 ry 0.5 global";
+    // At the start of the rotation, atom2 reaches the zone boundary halfway through its load.
+    let program = "atom (0.1, 0) atom0
+                   atom (0.100000000000000001, 0) atom1
+                   atom (0, 0) atom2
+                   atom (1, 0) atom3
+                   @0 load (0.2, 0) atom2
+                   @0.5 ry 0.5 {global, atom3}";
+    let color = style.operation.config.ry.color.rgba();
     let animator = animate(&architecture, program, style);
-    let atoms = animator.state(0.5.into()).atoms;
-    assert!(atoms[0].size > resting_radius);
+    let atoms = animator.state(1.0.into()).atoms;
     assert_eq!(atoms[1].size, resting_radius);
+    for i in [0, 2, 3] {
+        assert!(atoms[i].size > resting_radius);
+        assert_eq!(atoms[i].color, color);
+    }
 }
