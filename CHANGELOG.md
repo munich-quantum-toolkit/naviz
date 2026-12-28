@@ -33,6 +33,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Prevent playback rounding from changing gate targets and move durations
+  ([#728]) ([**@denialhaag**])
 - 🐛 Keep atoms in view at the start of playback ([#714]) ([**@burgholzer**])
 - 🐛 Enable graphics backends for video export from the standalone Python wheel
   ([#698]) ([**@denialhaag**], [**@burgholzer**])
@@ -48,6 +50,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#728]: https://github.com/munich-quantum-toolkit/naviz/pull/728
 [#714]: https://github.com/munich-quantum-toolkit/naviz/pull/714
 [#711]: https://github.com/munich-quantum-toolkit/naviz/pull/711
 [#698]: https://github.com/munich-quantum-toolkit/naviz/pull/698
