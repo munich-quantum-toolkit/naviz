@@ -1,4 +1,10 @@
-use std::{borrow::Cow, collections::VecDeque, sync::Arc};
+use std::{
+    borrow::Cow,
+    cell::LazyCell,
+    collections::{HashMap, VecDeque},
+    ops::Range,
+    sync::Arc,
+};
 
 use fraction::Fraction;
 use naviz_parser::{
@@ -135,7 +141,15 @@ impl Animator {
         visual: VisualConfig,
         input: Instructions,
     ) -> Self {
-        // Create the atoms
+        // Preserve setup order and include every occurrence of a repeated ID.
+        let by_id = LazyCell::new(|| {
+            let mut index = HashMap::with_capacity(input.setup.len());
+            for (i, SetupInstruction::Atom { id, .. }) in input.setup.iter().enumerate() {
+                index.entry(id.as_str()).or_insert(i..i).end = i + 1;
+            }
+            index
+        });
+        let indices = |id: &str| by_id.get(id).cloned().unwrap_or_default();
         let mut atoms: Vec<_> = input
             .setup
             .iter()
@@ -197,14 +211,14 @@ impl Animator {
                 let invariable_duration = (!variable).then_some(()).and_then(|()| {
                     instructions
                         .iter()
-                        .map(|i| get_duration(i, &atoms, architecture, start_time))
+                        .map(|i| get_duration(i, &atoms, architecture, start_time, indices))
                         .reduce(f64::max)
                 });
 
                 for instruction in instructions {
                     // Duration of the current instruction (or the group if not `variable`)
                     let current_duration = invariable_duration.unwrap_or_else(|| {
-                        get_duration(&instruction, &atoms, architecture, start_time)
+                        get_duration(&instruction, &atoms, architecture, start_time, indices)
                     });
                     // Update duration of group
                     duration = duration.max(current_duration);
@@ -213,15 +227,15 @@ impl Animator {
                         include(position);
                     }
 
-                    targeted(&mut atoms, &instruction, start_time, architecture).for_each(|a| {
+                    for a in targeted(&mut atoms, &instruction, start_time, architecture, indices) {
                         insert_animation(
                             &mut a.timelines,
                             &instruction,
                             start_time,
                             current_duration,
                             &visual,
-                        )
-                    });
+                        );
+                    }
                 }
 
                 let next_from_start = relative_timeline
@@ -532,14 +546,13 @@ fn get_position(instruction: &TimedInstruction) -> Option<(Fraction, Fraction)> 
     }
 }
 
-/// Filters the passed `atoms`-slice to only contain the atoms that are targeted
-/// by the  passed `instruction` at the specified `start_time` (time the instruction starts)
-/// and returns an iterator over all qualifying atoms.
+/// Select the atoms affected when the instruction starts.
 fn targeted<'a>(
-    atoms: &'a mut [Atom],
+    mut atoms: &'a mut [Atom],
     instruction: &'a TimedInstruction,
     start_time: f64,
     architecture: &'a ArchitectureConfig,
+    indices: impl Fn(&str) -> Range<usize>,
 ) -> impl Iterator<Item = &'a mut Atom> {
     let time = (start_time as f32).into();
     let (targets, zones): (&[String], Vec<_>) = match instruction {
@@ -556,6 +569,9 @@ fn targeted<'a>(
                 .collect(),
         ),
     };
+    if let ([], [id]) = (zones.as_slice(), targets) {
+        atoms = &mut atoms[indices(id)];
+    }
     let cz = matches!(instruction, TimedInstruction::Cz { .. }).then(|| {
         let mut in_zone: Vec<_> = atoms
             .iter()
@@ -614,34 +630,26 @@ fn targeted<'a>(
         .map(|(_, a)| a)
 }
 
-/// Gets the duration of the passed `instruction` when starting at the passed `time`,
+/// Compute duration from the atom position at the start of the instruction.
 fn get_duration(
     instruction: &TimedInstruction,
     atoms: &[Atom],
     architecture: &ArchitectureConfig,
     time: f64,
+    indices: impl Fn(&str) -> Range<usize>,
 ) -> f64 {
     match instruction {
         TimedInstruction::Load { .. } => architecture.time.load,
         TimedInstruction::Store { .. } => architecture.time.store,
-        TimedInstruction::Move { position, id } => (|| {
-            let start = atoms
-                .iter()
-                .find(|a| &a.id == id)?
-                .timelines
-                .position
-                .get((time as f32).into());
+        TimedInstruction::Move { position, id } => atoms[indices(id)].first().map_or(0., |atom| {
+            let start = atom.timelines.position.get((time as f32).into());
             let distance = start.distance(AtomPosition::Exact(*position));
-
-            Some(
-                ConstantJerkFixedMaxVelocity::new_fixed(MaxVelocity(
-                    architecture.movement.max_speed as f32,
-                ))
-                .duration((), 0., distance as f32),
-            )
-        })()
-        .map(f64::from)
-        .unwrap_or_default(),
+            ConstantJerkFixedMaxVelocity::new_fixed(MaxVelocity(
+                architecture.movement.max_speed as f32,
+            ))
+            .duration((), 0., distance as f32)
+            .into()
+        }),
         TimedInstruction::Rz { .. } => architecture.time.rz,
         TimedInstruction::Ry { .. } => architecture.time.ry,
         TimedInstruction::Cz { .. } => architecture.time.cz,

@@ -162,6 +162,20 @@ fn successive_cz_durations() {
 }
 
 #[test]
+fn move_targets_only_matching_atoms_in_setup_order() {
+    let program = "atom (0, 0) atom0
+                   atom (5, 0) atom1
+                   atom (8, 0) atom0
+                   @+ move (20, 0) atom0";
+    let animator = animate(&architecture(), program, style());
+    assert_eq!(animator.duration(), 1.);
+    let atoms = animator.state(1.0.into()).atoms;
+    assert_eq!(atoms[0].position, (20., 0.));
+    assert_eq!(atoms[1].position, (5., 0.));
+    assert_eq!(atoms[2].position, (20., 0.));
+}
+
+#[test]
 fn cz_at_end_of_decimal_move() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();
