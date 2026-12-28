@@ -579,34 +579,35 @@ fn targeted<'a>(
             .filter_map(|(idx, a)| {
                 let position = a.timelines.gate_position(time);
                 (targets.contains(&a.id) || zones.iter().any(|zone| position.in_zone(zone)))
-                    .then_some((idx, position))
+                    .then(|| (idx, position.coordinates(), position))
             })
             .collect();
 
         let mut targeted = vec![false; atoms.len()];
         let radius = InteractionRadius::from(&architecture.distance.interaction);
         // Sweep along the longer axis so columns work as well as rows.
-        let span = |vertical| {
-            let coords = in_zone.iter().map(|(_, p)| p.axis(vertical));
-            Some(coords.clone().max()? - coords.min()?)
+        let span = |axis: usize| {
+            let coords = in_zone.iter().map(|(_, p, _)| p[axis]);
+            Some(coords.clone().reduce(f64::max)? - coords.reduce(f64::min)?)
         };
-        let vertical = span(true) > span(false);
-        in_zone.sort_unstable_by(|a, b| a.1.axis(vertical).cmp(b.1.axis(vertical)));
+        let axis = usize::from(span(1) > span(0));
+        in_zone.sort_unstable_by(|(_, a, _), (_, b, _)| a[axis].total_cmp(&b[axis]));
         let mut first = 0;
-        for (i, (a, a_pos)) in in_zone.iter().enumerate() {
+        for (i, (a, xy, a_pos)) in in_zone.iter().enumerate() {
             if targeted[*a] {
                 continue;
             }
-            let key = a_pos.axis(vertical);
-            let left = key - &radius.width;
-            let right = key + &radius.width;
-            while first < i && in_zone[first].1.axis(vertical) < &left {
+            let window = radius.window(xy[axis]);
+            let band = radius.window(xy[1 - axis]);
+            while first < i && in_zone[first].1[axis] < *window.start() {
                 first += 1;
             }
-            if let Some((b, _)) = in_zone[first..]
+            if let Some((b, _, _)) = in_zone[first..]
                 .iter()
-                .take_while(|(_, p)| p.axis(vertical) <= &right)
-                .find(|(b, b_pos)| a != b && a_pos.within_radius(b_pos, &radius))
+                .take_while(|(_, p, _)| p[axis] <= *window.end())
+                .find(|(b, p, b_pos)| {
+                    a != b && band.contains(&p[1 - axis]) && a_pos.within_radius(b_pos, &radius)
+                })
             {
                 targeted[*a] = true;
                 targeted[*b] = true;

@@ -1,7 +1,7 @@
 use std::ops::{Add, Mul};
 
 use crate::to_float::ToFloat;
-use fraction::{CheckedSub, DynaFraction, Fraction, One, Ratio, Sign, ToPrimitive};
+use fraction::{CheckedSub, DynaFraction, Fraction, One, Ratio, Sign};
 use naviz_parser::config::architecture::ZoneConfig;
 
 /// Keyframes retain the coordinates declared by the program until a frame is interpolated.
@@ -23,7 +23,7 @@ impl AtomPosition {
         if let (Self::Exact((x, y)), Self::Exact((other_x, other_y))) = (self, other) {
             let delta = |a: Fraction, b: Fraction| {
                 a.checked_sub(&b)
-                    .map_or_else(|| a.f64() - b.f64(), ToFloat::f64)
+                    .map_or_else(|| a.f64() - b.f64(), |delta| delta.f64())
             };
             return delta(x, other_x).hypot(delta(y, other_y));
         }
@@ -64,12 +64,8 @@ impl GatePosition {
         Self(x + &dx * &progress, y + &dy * &progress)
     }
 
-    pub(crate) fn axis(&self, vertical: bool) -> &Exact {
-        if vertical {
-            &self.1
-        } else {
-            &self.0
-        }
+    pub(crate) fn coordinates(&self) -> [f64; 2] {
+        [self.0.f64(), self.1.f64()]
     }
 
     pub(crate) fn within_radius(&self, other: &Self, radius: &InteractionRadius) -> bool {
@@ -77,7 +73,7 @@ impl GatePosition {
         let dy = &self.1 - &other.1;
         // MQT QMAP computes its radius from integer trap offsets with double-precision hypot.
         if dx.denom().is_some_and(One::is_one) && dy.denom().is_some_and(One::is_one) {
-            return dx.to_f64().unwrap().hypot(dy.to_f64().unwrap()) <= radius.value;
+            return dx.f64().hypot(dy.f64()) <= radius.value;
         }
         radius.value >= 0. && &dx * &dx + &dy * &dy <= radius.squared
     }
@@ -94,22 +90,25 @@ impl GatePosition {
 pub(crate) struct InteractionRadius {
     value: f64,
     squared: Exact,
-    pub(crate) width: Exact,
 }
 
 impl From<&Exact> for InteractionRadius {
     fn from(radius: &Exact) -> Self {
-        let value = match radius {
-            Exact::Rational(sign, ratio) if sign.is_positive() => ratio.to_f64().unwrap(),
-            _ => f64::NAN,
-        };
         Self {
-            value,
+            value: match radius {
+                Exact::Rational(Sign::Plus, _) => radius.f64(),
+                _ => f64::NAN,
+            },
             squared: radius * radius,
-            // Integer offsets use f64 and may round down into range. Fractional
-            // offsets use the exact radius, even below one micrometer.
-            width: radius.clone().max(Exact::from(value.next_up() as u64)),
         }
+    }
+}
+
+impl InteractionRadius {
+    pub(crate) fn window(&self, center: f64) -> std::ops::RangeInclusive<f64> {
+        // Round both inputs outwards. Only the exact check can reject a boundary pair.
+        let width = self.value.next_up();
+        (center.next_down() - width)..=(center.next_up() + width)
     }
 }
 
