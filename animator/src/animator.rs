@@ -30,18 +30,32 @@ use crate::{
     color::Color,
     interpolator::{
         Constant, ConstantJerkFixedAverageVelocity, ConstantJerkFixedMaxVelocity,
-        ConstantTransitionPoint, DurationCalculable, InterpolationFunction, MaxVelocity, Triangle,
+        ConstantTransitionPoint, DurationCalculable, Endpoint, InterpolationFunction, MaxVelocity,
+        Triangle,
     },
     position::{AtomPosition, GatePosition, InteractionRadius, Position},
     timeline::{Time, Timeline},
     to_float::ToFloat,
 };
 
+#[derive(Clone, Copy)]
+struct Overlay(Color, f32);
+
+impl InterpolationFunction<(), Overlay> for Triangle {
+    const ENDPOINT: Endpoint = Endpoint::FROM;
+
+    fn interpolate(&self, t: Time, (): (), from: Overlay, to: Overlay) -> Overlay {
+        Overlay(
+            self.interpolate(t, (), from.0, to.0),
+            self.interpolate(t, (), from.1, to.1),
+        )
+    }
+}
+
 /// The timelines for a single atom
 pub struct AtomTimelines {
     position: Timeline<(), AtomPosition, f32, ConstantJerkFixedAverageVelocity>,
-    overlay_color: Timeline<(), Color, f32, Triangle>,
-    size: Timeline<(), f32, f32, Triangle>,
+    overlay: Timeline<(), Overlay, f32, Triangle>,
     shuttling: Timeline<ConstantTransitionPoint, bool, f32, Constant>,
 }
 
@@ -67,8 +81,7 @@ impl AtomTimelines {
                 position,
                 ConstantJerkFixedAverageVelocity(),
             ),
-            overlay_color: Timeline::new(overlay_color),
-            size: Timeline::new(size),
+            overlay: Timeline::new(Overlay(overlay_color, size)),
             shuttling: Timeline::new(shuttling),
         }
     }
@@ -76,13 +89,14 @@ impl AtomTimelines {
     /// Gets the values of these timelines at the passed time
     pub fn get(&self, time: Time) -> (Position, Color, f32, bool) {
         let (x, y) = self.position.get(time).coordinates();
+        let Overlay(color, size) = self.overlay.get(time);
         (
             Position {
                 x: x as f32,
                 y: y as f32,
             },
-            self.overlay_color.get(time),
-            self.size.get(time),
+            color,
+            size,
             self.shuttling.get(time),
         )
     }
@@ -227,15 +241,9 @@ impl Animator {
                         include(position);
                     }
 
-                    for a in targeted(&mut atoms, &instruction, start_time, architecture, indices) {
-                        insert_animation(
-                            &mut a.timelines,
-                            &instruction,
-                            start_time,
-                            current_duration,
-                            &visual,
-                        );
-                    }
+                    let targets =
+                        targeted(&mut atoms, &instruction, start_time, architecture, indices);
+                    insert_animation(targets, &instruction, start_time, current_duration, &visual);
                 }
 
                 let next_from_start = relative_timeline
@@ -553,7 +561,7 @@ fn targeted<'a>(
     start_time: f64,
     architecture: &'a ArchitectureConfig,
     indices: impl Fn(&str) -> Range<usize>,
-) -> impl Iterator<Item = &'a mut Atom> {
+) -> impl Iterator<Item = &'a mut AtomTimelines> {
     let time = (start_time as f32).into();
     let (targets, zones): (&[String], Vec<_>) = match instruction {
         TimedInstruction::Load { id, .. }
@@ -628,7 +636,7 @@ fn targeted<'a>(
                     })
             }
         })
-        .map(|(_, a)| a)
+        .map(|(_, a)| &mut a.timelines)
 }
 
 /// Compute duration from the atom position at the start of the instruction.
@@ -657,84 +665,46 @@ fn get_duration(
     }
 }
 
-/// Inserts an animation for the passed `instruction` into the passed `timelines`
-fn insert_animation(
-    timelines: &mut AtomTimelines,
+/// Add the keyframes for one instruction to all its targets.
+fn insert_animation<'a>(
+    mut targets: impl Iterator<Item = &'a mut AtomTimelines>,
     instruction: &TimedInstruction,
     start_time: f64,
     duration: f64,
     visual: &VisualConfig,
 ) {
-    fn add_operation(
-        timelines: &mut AtomTimelines,
-        time: f32,
-        duration: f32,
-        config: &OperationConfigConfigConfig,
-        visual: &VisualConfig,
-    ) {
-        timelines
-            .overlay_color
-            .add((time, duration, config.color.into()));
-        timelines
-            .size
-            .add((time, duration, config.radius.get(visual.atom.radius).f32()));
-    }
-
-    fn add_load_store(timelines: &mut AtomTimelines, time: f32, duration: f32, load: bool) {
-        if load {
-            timelines
-                .shuttling
-                .add((time, duration, ConstantTransitionPoint::Start, true));
-        } else {
-            timelines
-                .shuttling
-                .add((time, duration, ConstantTransitionPoint::End, false));
-        }
-    }
-
     let time = start_time as f32;
-    if let Some(position) = get_position(instruction) {
-        // The next instruction may start at this endpoint. Round both times on the same clock.
-        let move_duration = (start_time + duration) as f32 - time;
-        timelines
-            .position
-            .add((time, move_duration, (), AtomPosition::Exact(position)));
-    }
+    // Round both endpoints on the same clock as the next instruction.
+    let move_duration = (start_time + duration) as f32 - time;
     let duration = duration as f32;
-    match instruction {
-        TimedInstruction::Load { .. } => {
-            add_load_store(timelines, time, duration, true);
+    let mut gate = |config: &OperationConfigConfigConfig| {
+        let overlay = LazyCell::new(|| {
+            Overlay(
+                config.color.into(),
+                config.radius.get(visual.atom.radius).f32(),
+            )
+        });
+        for timelines in targets.by_ref() {
+            timelines.overlay.add((time, duration, *overlay));
         }
-        TimedInstruction::Store { .. } => {
-            add_load_store(timelines, time, duration, false);
+    };
+    let transfer = match instruction {
+        TimedInstruction::Rz { .. } => return gate(&visual.operation.config.rz),
+        TimedInstruction::Ry { .. } => return gate(&visual.operation.config.ry),
+        TimedInstruction::Cz { .. } => return gate(&visual.operation.config.cz),
+        TimedInstruction::Load { .. } => Some((ConstantTransitionPoint::Start, true)),
+        TimedInstruction::Store { .. } => Some((ConstantTransitionPoint::End, false)),
+        TimedInstruction::Move { .. } => None,
+    };
+    let position = get_position(instruction);
+    for timelines in targets {
+        if let Some(position) = position {
+            timelines
+                .position
+                .add((time, move_duration, (), AtomPosition::Exact(position)));
         }
-        TimedInstruction::Move { .. } => {}
-        TimedInstruction::Rz { .. } => {
-            add_operation(
-                timelines,
-                time,
-                duration,
-                &visual.operation.config.rz,
-                visual,
-            );
-        }
-        TimedInstruction::Ry { .. } => {
-            add_operation(
-                timelines,
-                time,
-                duration,
-                &visual.operation.config.ry,
-                visual,
-            );
-        }
-        TimedInstruction::Cz { .. } => {
-            add_operation(
-                timelines,
-                time,
-                duration,
-                &visual.operation.config.cz,
-                visual,
-            );
+        if let Some((point, shuttling)) = transfer {
+            timelines.shuttling.add((time, duration, point, shuttling));
         }
     }
 }

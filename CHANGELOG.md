@@ -19,6 +19,8 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⚡️ Build gate animations faster for large zones and long sequences ([#714])
+  ([**@burgholzer**])
 - ⚡️ Expand integer trap arrays faster ([#714]) ([**@burgholzer**])
 - ⚡️ Index atoms by ID for moves and local gates ([#714]) ([**@burgholzer**])
 - ⚡️ Skip distant atoms when finding CZ targets ([#714]) ([**@burgholzer**])
