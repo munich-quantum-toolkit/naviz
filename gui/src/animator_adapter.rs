@@ -3,7 +3,7 @@ use std::sync::Arc;
 use egui::Ui;
 use naviz_animator::animator::Animator;
 use naviz_parser::{
-    config::{machine::MachineConfig, visual::VisualConfig},
+    config::{architecture::ArchitectureConfig, visual::VisualConfig},
     input::concrete::Instructions,
 };
 use naviz_renderer::{buffer_updater::BufferUpdater, renderer::Renderer};
@@ -18,7 +18,7 @@ pub struct AnimatorAdapter {
     progress_bar: ProgressBar,
 
     animator: Option<Animator>,
-    machine: Option<MachineConfig>,
+    architecture: Option<ArchitectureConfig>,
     visual: Option<VisualConfig>,
     instructions: Option<Instructions>,
 
@@ -72,9 +72,9 @@ impl AnimatorState {
 }
 
 impl AnimatorAdapter {
-    /// Sets the machine config
-    pub fn set_machine_config(&mut self, config: MachineConfig) {
-        self.machine = Some(config);
+    /// Sets the architecture config
+    pub fn set_architecture_config(&mut self, config: ArchitectureConfig) {
+        self.architecture = Some(config);
         self.recreate_animator(false);
     }
 
@@ -114,23 +114,22 @@ impl AnimatorAdapter {
     }
 
     /// Recreates the animator.
-    /// Call this when new machine, visual, instructions are set.
+    /// Call this when the architecture, style, or instructions change.
     ///
     /// Set `reset_time` to `true` when the duration needs to be updated.
     /// This also sets the time back to `0`.
     /// Time will always be reset when creating the animator for the first time.
     fn recreate_animator(&mut self, reset_time: bool) {
-        if let (Some(machine), Some(visual), Some(instructions)) =
-            (&self.machine, &self.visual, &self.instructions)
+        if let (Some(architecture), Some(visual), Some(instructions)) =
+            (&self.architecture, &self.visual, &self.instructions)
         {
-            let animator = Animator::from_machine(machine, visual.clone(), instructions.clone());
+            let animator =
+                Animator::from_architecture(architecture, visual.clone(), instructions.clone());
             self.update_full = true;
             if reset_time || self.animator.is_none() {
                 // Recreate progress bar while keeping the old speed
-                self.progress_bar = ProgressBar::new_with_speed(
-                    animator.duration().try_into().unwrap(),
-                    self.progress_bar.get_speed(),
-                );
+                self.progress_bar =
+                    ProgressBar::new_with_speed(animator.duration(), self.progress_bar.get_speed());
             }
             self.animator = Some(animator);
         }
@@ -179,11 +178,11 @@ impl AnimatorAdapter {
     /// or [None] if not enough inputs were set.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn animator(&self) -> Option<Animator> {
-        if let (Some(machine), Some(visual), Some(instructions)) =
-            (&self.machine, &self.visual, &self.instructions)
+        if let (Some(architecture), Some(visual), Some(instructions)) =
+            (&self.architecture, &self.visual, &self.instructions)
         {
-            Some(Animator::from_machine(
-                machine,
+            Some(Animator::from_architecture(
+                architecture,
                 visual.clone(),
                 instructions.clone(),
             ))
@@ -193,12 +192,12 @@ impl AnimatorAdapter {
     }
 
     /// Checks if all three inputs
-    /// ([machine][AnimatorAdapter::set_machine_config],
+    /// ([architecture][AnimatorAdapter::set_architecture_config],
     /// [visual][AnimatorAdapter::set_visual_config],
     /// [instructions][AnimatorAdapter::set_instructions])
     /// are set
     pub fn all_inputs_set(&self) -> bool {
-        self.machine.is_some() && self.visual.is_some() && self.instructions.is_some()
+        self.architecture.is_some() && self.visual.is_some() && self.instructions.is_some()
     }
 
     /// Draws the progress-bar of this [AnimatorAdapter] using [ProgressBar::draw].

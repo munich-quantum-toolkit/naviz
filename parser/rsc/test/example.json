@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "name": "Name",
+  "movement": {
+    "max_speed": 23
+  },
+  "time": {
+    "load": 4.2,
+    "store": 12,
+    "ry": 0.1,
+    "rz": 3,
+    "cz": 1,
+    "unit": "us"
+  },
+  "distance": {
+    "interaction": 12,
+    "unit": "um"
+  },
+  "zones": [
+    {
+      "id": "zone0",
+      "from": [0, 0],
+      "to": [10, 10]
+    },
+    {
+      "id": "zone1",
+      "from": [-12.2, 4],
+      "to": [23, 8]
+    }
+  ],
+  "traps": [
+    {
+      "id": "trap0",
+      "position": [0, 0]
+    },
+    {
+      "id": "trap1",
+      "position": [1, 1]
+    }
+  ]
+}

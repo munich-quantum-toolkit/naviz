@@ -193,14 +193,6 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
         self.keyframes.binary_search_by_key(&&time, Keyframe::time)
     }
 
-    /// Gets the index where a keyframe with the passed time may be inserted
-    fn get_idx(&self, time: Time) -> usize {
-        match self.search_time(time) {
-            Ok(idx) => idx,
-            Err(idx) => idx,
-        }
-    }
-
     /// Finds the index for the keyframe that is active during the passed time.
     /// This does not take the keyframe's duration into account,
     /// meaning that the keyframe may already be finished
@@ -208,13 +200,7 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
     fn find_idx(&self, time: Time) -> Option<usize> {
         match self.search_time(time) {
             Ok(idx) => Some(idx),
-            Err(idx) => {
-                if idx > 0 {
-                    Some(idx - 1)
-                } else {
-                    None
-                }
-            }
+            Err(idx) => idx.checked_sub(1),
         }
     }
 
@@ -263,7 +249,12 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
     /// Adds a keyframe into this [Timeline]
     pub fn add(&mut self, keyframe: impl Into<Keyframe<A, T, Dur>>) -> &mut Self {
         let keyframe = keyframe.into();
-        self.keyframes.insert(self.get_idx(keyframe.time), keyframe);
+        if self.keyframes.last().is_none_or(|last| last < &keyframe) {
+            self.keyframes.push(keyframe);
+        } else {
+            let index = self.search_time(keyframe.time).unwrap_or_else(|i| i);
+            self.keyframes.insert(index, keyframe);
+        }
         self
     }
 

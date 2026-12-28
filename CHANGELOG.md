@@ -12,10 +12,19 @@ releases may include breaking changes.
 
 ### Added
 
-- ✨ Read storage and paired trap arrays from `.namachine` files ([#711])
-  ([**@denialhaag**], [**@burgholzer**])
-- ✨ Add a four-atom MQT QMAP example with a global RY, a local RZ and two CZ
+- ✨ Add support for storage arrays and pairs of entanglement arrays ([#711],
+  [#714]) ([**@denialhaag**], [**@burgholzer**])
+- ✨ Add a four-atom MQT QMAP example with a global RY, a local RZ, and two CZ
   gates ([#698]) ([**@denialhaag**], [**@burgholzer**])
+
+### Changed
+
+- 💥 Use one JSON architecture file for playback and for zoned compilation in
+  MQT QMAP ([#714]) ([**@denialhaag**], [**@burgholzer**])
+- 💥 Use `f64` for movement speed and playback times in the Rust API ([#714])
+  ([**@denialhaag**])
+- ⚡️ Reduce the time it takes to load large trap arrays and prepare long
+  programs for playback ([#714]) ([**@burgholzer**])
 
 ### Removed
 
@@ -24,6 +33,7 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Keep atoms in view at the start of playback ([#714]) ([**@burgholzer**])
 - 🐛 Enable graphics backends for video export from the standalone Python wheel
   ([#698]) ([**@denialhaag**], [**@burgholzer**])
 
@@ -38,6 +48,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#714]: https://github.com/munich-quantum-toolkit/naviz/pull/714
 [#711]: https://github.com/munich-quantum-toolkit/naviz/pull/711
 [#698]: https://github.com/munich-quantum-toolkit/naviz/pull/698
 

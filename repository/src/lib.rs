@@ -4,7 +4,7 @@
 #[cfg(test)]
 use std::cell::RefCell;
 use std::{
-    borrow::{Borrow, Cow},
+    borrow::Cow,
     collections::HashMap,
     fs,
     hash::Hash,
@@ -15,17 +15,71 @@ use std::{
 use directories::ProjectDirs;
 use error::{Error, Result};
 use include_dir::{include_dir, Dir};
-use naviz_parser::config::{generic::Config, machine::MachineConfig, visual::VisualConfig};
+use naviz_parser::config::{
+    architecture::ArchitectureConfig, generic, lexer, parser, visual::VisualConfig,
+};
 #[cfg(test)]
 use tempfile::TempDir;
 
 pub mod error;
 
-static BUNDLED_MACHINES: Dir = include_dir!("$CARGO_MANIFEST_DIR/configs/machines");
+static BUNDLED_ARCHITECTURES: Dir = include_dir!("$CARGO_MANIFEST_DIR/configs/architectures");
 static BUNDLED_STYLES: Dir = include_dir!("$CARGO_MANIFEST_DIR/configs/styles");
 
-const MACHINES_SUBDIR: &str = "machines";
-const STYLES_SUBDIR: &str = "styles";
+/// A configuration stored in the repository.
+pub trait RepositoryConfig: Sized {
+    /// Directory for the user's configurations of this type.
+    const SUBDIR: &'static str;
+    /// Filename extension without the dot.
+    const EXTENSION: &'static str;
+
+    /// Read the name for the configuration list without validating the whole file.
+    fn name_from_bytes(bytes: &[u8]) -> Result<String>;
+    /// Decode the configuration from its file contents.
+    fn from_bytes(bytes: &[u8]) -> Result<Self>;
+}
+
+impl RepositoryConfig for ArchitectureConfig {
+    const SUBDIR: &'static str = "architectures";
+    const EXTENSION: &'static str = "json";
+
+    fn name_from_bytes(bytes: &[u8]) -> Result<String> {
+        Self::name_from_json(bytes).map_err(Error::ConfigReadError)
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        Self::from_json(bytes).map_err(Error::ConfigReadError)
+    }
+}
+
+fn parse_style(bytes: &[u8]) -> Result<generic::Config> {
+    let source = std::str::from_utf8(bytes).map_err(Error::UTF8Error)?;
+    let tokens = lexer::lex(source).map_err(Error::lex_error)?;
+    let config = parser::parse(&tokens).map_err(Error::parse_error)?;
+    Ok(config.into())
+}
+
+impl RepositoryConfig for VisualConfig {
+    const SUBDIR: &'static str = "styles";
+    const EXTENSION: &'static str = "nastyle";
+
+    fn name_from_bytes(bytes: &[u8]) -> Result<String> {
+        generic::get_item(&mut parse_style(bytes)?, "name").map_err(Error::ConfigReadError)
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        parse_style(bytes)?
+            .try_into()
+            .map_err(Error::ConfigReadError)
+    }
+}
+
+fn config_id(path: &Path) -> Result<String> {
+    path.file_stem()
+        .and_then(|s| s.to_str())
+        .map(str::to_owned)
+        .ok_or(Error::IdError)
+}
 
 /// A repository of config files.
 pub struct Repository(HashMap<String, RepositoryEntry>);
@@ -67,31 +121,24 @@ impl Repository {
     }
 
     /// Loads the passed bundled config into the passed [Repository]
-    fn load_bundled(mut self, bundled: &Dir<'static>) -> Result<Self> {
+    fn load_bundled<C: RepositoryConfig>(mut self, bundled: &Dir<'static>) -> Result<Self> {
         self.0 = insert_results(
             self.0,
             bundled.files().map(|f| {
-                RepositoryEntry::new_with_id(
-                    f.path()
-                        .file_stem()
-                        .ok_or(Error::IdError)?
-                        .to_string_lossy()
-                        .into_owned(),
-                    RepositorySource::Bundled(f.contents()),
-                )
+                RepositoryEntry::new_with_id::<C>(f.path(), RepositorySource::Bundled(f.contents()))
             }),
         )?;
         Ok(self)
     }
 
-    /// Loads the bundled machines into the passed [Repository]
-    pub fn bundled_machines(self) -> Result<Self> {
-        self.load_bundled(&BUNDLED_MACHINES)
+    /// Loads the bundled architectures into the passed [Repository]
+    pub fn bundled_architectures(self) -> Result<Self> {
+        self.load_bundled::<ArchitectureConfig>(&BUNDLED_ARCHITECTURES)
     }
 
-    /// Loads the bundles styles into the passed [Repository]
+    /// Loads the bundled styles into the passed [Repository]
     pub fn bundled_styles(self) -> Result<Self> {
-        self.load_bundled(&BUNDLED_STYLES)
+        self.load_bundled::<VisualConfig>(&BUNDLED_STYLES)
     }
 
     /// Gets the path of the passed `subdir` of the user-directory
@@ -119,53 +166,37 @@ impl Repository {
         Ok(directory)
     }
 
-    /// Loads the configs from the passed `subdir` of the user-directory
-    /// into the passed [Repository]
-    fn load_user_dir(mut self, subdir: &str) -> Result<Self> {
+    /// Load the user configurations of type `C`.
+    fn load_user_dir<C: RepositoryConfig>(mut self) -> Result<Self> {
         self.0 = insert_results(
             self.0,
-            Self::user_dir(subdir)?
+            Self::user_dir(C::SUBDIR)?
                 .read_dir()
                 .map_err(Error::IoError)?
-                .filter_map(|x| {
-                    if let Ok(x) = x {
-                        if x.path().is_file() {
-                            Some(x.path())
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                })
+                .filter_map(|entry| entry.ok().map(|e| e.path()))
+                .filter(|p| p.is_file() && p.extension().is_some_and(|ext| ext == C::EXTENSION))
                 .map(|p| {
-                    RepositoryEntry::new_with_id(
-                        p.file_stem()
-                            .ok_or(Error::IdError)?
-                            .to_string_lossy()
-                            .into_owned(),
-                        RepositorySource::UserDir(p),
-                    )
+                    RepositoryEntry::new_with_id::<C>(&p, RepositorySource::UserDir(p.clone()))
                 }),
         )?;
         Ok(self)
     }
 
-    /// Loads the machines from the user-directory into the passed [Repository]
-    pub fn user_dir_machines(self) -> Result<Self> {
-        self.load_user_dir(MACHINES_SUBDIR)
+    /// Loads the architectures from the user-directory into the passed [Repository]
+    pub fn user_dir_architectures(self) -> Result<Self> {
+        self.load_user_dir::<ArchitectureConfig>()
     }
 
     /// Loads the styles from the user-directory into the passed [Repository]
     pub fn user_dir_styles(self) -> Result<Self> {
-        self.load_user_dir(STYLES_SUBDIR)
+        self.load_user_dir::<VisualConfig>()
     }
 
-    /// Imports a `file` into the passed `subdir` in the user-directory.
+    /// Imports a file into the user directory for `C`.
     /// Will validate that the config can be parsed into a valid `C`.
-    fn import_to_user_dir<C>(&mut self, subdir: &str, file: &Path) -> Result<()>
+    fn import_to_user_dir<C>(&mut self, file: &Path) -> Result<()>
     where
-        Config: TryInto<C, Error = naviz_parser::config::error::Error>,
+        C: RepositoryConfig,
     {
         if !file.is_file() {
             return Err(Error::IoError(std::io::Error::new(
@@ -174,42 +205,36 @@ impl Repository {
             )));
         }
 
-        let id = file
-            .file_stem()
-            .ok_or(Error::IdError)?
-            .to_string_lossy()
-            .into_owned();
-        // Create temporary entry with the source path to check if the config is valid
-        let entry = RepositoryEntry::new(RepositorySource::UserDir(file.to_owned()))?;
-        // Ensure the config is valid (i.e., can be parsed correctly)
-        entry
-            .contents_as_config()?
-            .try_into()
-            .map_err(Error::ConfigReadError)?;
+        let id = config_id(file)?;
+        if file.extension().is_none_or(|ext| ext != C::EXTENSION) {
+            return Err(Error::IdError);
+        }
+        let bytes = fs::read(file).map_err(Error::IoError)?;
+        C::from_bytes(&bytes)?;
 
         // Import: Copy to target path
-        let target_path = Self::user_dir(subdir)?.join(file.file_name().unwrap());
+        let target_path = Self::user_dir(C::SUBDIR)?.join(file.file_name().unwrap());
         fs::copy(file, &target_path).map_err(Error::IoError)?;
 
         self.0.insert(
             id,
             // New repository entry with correct target path
-            RepositoryEntry::new(RepositorySource::UserDir(target_path))?,
+            RepositoryEntry::new::<C>(RepositorySource::UserDir(target_path))?,
         );
 
         Ok(())
     }
 
-    /// Import a machine into the user-directory.
-    /// Will validate that the config can be parsed into a valid [MachineConfig].
-    pub fn import_machine_to_user_dir(&mut self, file: &Path) -> Result<()> {
-        self.import_to_user_dir::<MachineConfig>(MACHINES_SUBDIR, file)
+    /// Import an architecture into the user-directory.
+    /// Will validate that the config can be parsed into a valid [ArchitectureConfig].
+    pub fn import_architecture_to_user_dir(&mut self, file: &Path) -> Result<()> {
+        self.import_to_user_dir::<ArchitectureConfig>(file)
     }
 
     /// Import a style into the user-directory.
     /// Will validate that the config can be parsed into a valid [VisualConfig].
     pub fn import_style_to_user_dir(&mut self, file: &Path) -> Result<()> {
-        self.import_to_user_dir::<VisualConfig>(STYLES_SUBDIR, file)
+        self.import_to_user_dir::<VisualConfig>(file)
     }
 
     /// Delete an imported config from the user dir.
@@ -250,7 +275,7 @@ impl Repository {
         self.0.get(id).map(|e| e.contents())
     }
 
-    /// Tries to get the contents of the entry with the passed `id` as some [Config].
+    /// Tries to get the contents of the entry with the passed `id` as an architecture or style.
     ///
     /// Returns:
     /// - `None`: No entry with the passed `id` exists
@@ -258,29 +283,19 @@ impl Repository {
     /// - `Some(Ok)`: The config of the found entry
     pub fn get<C>(&self, id: &str) -> Option<Result<C>>
     where
-        Config: TryInto<C, Error = naviz_parser::config::error::Error>,
+        C: RepositoryConfig,
     {
-        self.0.get(id).map(|e| {
-            e.contents_as_config()?
-                .try_into()
-                .map_err(Error::ConfigReadError)
-        })
+        self.0.get(id).map(|e| C::from_bytes(&e.contents()?))
     }
 
     /// Try to get any config from this repository
     pub fn try_get_any<C>(&self) -> Option<(&str, C)>
     where
-        Config: TryInto<C>,
+        C: RepositoryConfig,
     {
-        self.0
-            .iter()
-            .filter_map(|(id, entry)| {
-                Some((
-                    id.as_str(),
-                    entry.contents_as_config().ok()?.try_into().ok()?,
-                ))
-            })
-            .next()
+        self.0.iter().find_map(|(id, entry)| {
+            Some((id.as_str(), C::from_bytes(&entry.contents().ok()?).ok()?))
+        })
     }
 }
 
@@ -298,17 +313,18 @@ impl RepositoryEntry {
     /// Creates a new [RepositoryEntry] from the passed `source`.
     /// Will also return the `id` for usage as a [HashMap]-entry.
     /// Will extract the name from the `source`.
-    fn new_with_id(id: String, source: RepositorySource) -> Result<(String, Self)> {
-        Ok((id, Self::new(source)?))
+    fn new_with_id<C: RepositoryConfig>(
+        path: &Path,
+        source: RepositorySource,
+    ) -> Result<(String, Self)> {
+        Ok((config_id(path)?, Self::new::<C>(source)?))
     }
 
     /// Creates a new [RepositoryEntry] from the passed `source`.
     /// Will extract the name from the `source`.
-    fn new(source: RepositorySource) -> Result<Self> {
-        Ok(Self {
-            name: source.name()?,
-            source,
-        })
+    fn new<C: RepositoryConfig>(source: RepositorySource) -> Result<Self> {
+        let name = C::name_from_bytes(&source.contents()?)?;
+        Ok(Self { name, source })
     }
 
     /// The name of this [RepositoryEntry]
@@ -319,11 +335,6 @@ impl RepositoryEntry {
     /// The contents of this [RepositoryEntry]
     pub fn contents<'a>(&'a self) -> Result<Cow<'a, [u8]>> {
         self.source.contents()
-    }
-
-    /// The name of this [RepositoryEntry] as a [Config]
-    pub fn contents_as_config(&self) -> Result<Config> {
-        self.source.contents_as_config()
     }
 }
 
@@ -336,23 +347,12 @@ enum RepositorySource {
 }
 
 impl RepositorySource {
-    /// Extract the config-name from this [RepositorySource]
-    pub fn name(&self) -> Result<String> {
-        naviz_parser::config::generic::get_item(&mut self.contents_as_config()?, "name")
-            .map_err(Error::ConfigReadError)
-    }
-
     /// Read the contents of this [RepositorySource]
     pub fn contents<'a>(&'a self) -> Result<Cow<'a, [u8]>> {
         Ok(match self {
             Self::Bundled(c) => Cow::Borrowed(c),
             Self::UserDir(p) => fs::read(p).map(Cow::Owned).map_err(Error::IoError)?,
         })
-    }
-
-    /// Get the contents of this [RepositorySource] as a [Config]
-    pub fn contents_as_config(&self) -> Result<Config> {
-        config_from_bytes(self.contents()?.borrow())
     }
 
     /// Check whether a [RepositoryEntry] from this [RepositorySource] can be removed.
@@ -362,15 +362,6 @@ impl RepositorySource {
             Self::UserDir(_) => true,
         }
     }
-}
-
-/// Try to parse a [Config] from the passed `bytes`
-pub fn config_from_bytes(bytes: &[u8]) -> Result<Config> {
-    let config =
-        naviz_parser::config::lexer::lex(std::str::from_utf8(bytes).map_err(Error::UTF8Error)?)
-            .map_err(Error::lex_error)?;
-    let config = naviz_parser::config::parser::parse(&config).map_err(Error::parse_error)?;
-    Ok(config.into())
 }
 
 /// Insert an [Iterator] of [Result]s into the `target` [HashMap].
@@ -390,22 +381,45 @@ fn insert_results<K: Eq + Hash, V>(
 
 #[cfg(test)]
 mod tests {
-    use naviz_parser::config::{machine::MachineConfig, visual::VisualConfig};
-
     use super::*;
 
-    /// Check if all bundled machines can be loaded and parsed successfully.
     #[test]
-    fn bundled_machines() {
-        let machines = Repository::empty()
-            .bundled_machines()
-            .expect("Failed to load bundled machines");
+    fn import_json_architecture() {
+        reset_temp_dir();
+        let dir = create_temp_dir();
+        let file = dir.path().join("example.v2.json");
+        let mut repo = Repository::empty();
 
-        for (id, name, _) in machines.list() {
-            machines
-                .get::<MachineConfig>(id)
-                .expect("Machine exists in `list`, but `get` returned `None`")
-                .unwrap_or_else(|e| panic!("Machine \"{name}\" ({id}) is invalid:\n{e:#?}"));
+        fs::write(&file, br#"{"name":"unrelated"}"#).unwrap();
+        assert!(repo.import_architecture_to_user_dir(&file).is_err());
+        assert!(!repo.has("example.v2"));
+
+        fs::write(
+            &file,
+            include_bytes!("../configs/architectures/example.json"),
+        )
+        .unwrap();
+        repo.import_architecture_to_user_dir(&file).unwrap();
+        let reloaded = Repository::empty().user_dir_architectures().unwrap();
+        assert!(reloaded
+            .get::<ArchitectureConfig>("example.v2")
+            .unwrap()
+            .is_ok());
+    }
+
+    /// Check if all bundled architectures can be loaded and parsed successfully.
+    #[test]
+    fn bundled_architectures() {
+        let architectures = Repository::empty()
+            .bundled_architectures()
+            .expect("Failed to load bundled architectures");
+
+        assert!(architectures.has("example"));
+        for (id, name, _) in architectures.list() {
+            architectures
+                .get::<ArchitectureConfig>(id)
+                .expect("Architecture exists in `list`, but `get` returned `None`")
+                .unwrap_or_else(|e| panic!("Architecture \"{name}\" ({id}) is invalid:\n{e:#?}"));
         }
     }
 
@@ -427,10 +441,12 @@ mod tests {
     /// Test importing configs from the `subdir` of the bundled configs to the `subdir` of the [TEMP_DIR].
     /// Will use `import_fn` to import the configs to the repo.
     /// Takes care of resetting the [TEMP_DIR].
-    fn test_import_configs(subdir: &str, import_fn: impl Fn(&mut Repository, &Path) -> Result<()>) {
+    fn test_import_configs<C: RepositoryConfig>(
+        import_fn: impl Fn(&mut Repository, &Path) -> Result<()>,
+    ) {
         reset_temp_dir();
 
-        // Directory where configs should be imported to
+        let subdir = C::SUBDIR;
         let target_dir = Repository::user_dir(subdir).expect("Failed to get config subdirectory");
 
         // sanity-check: should be initially empty
@@ -458,14 +474,7 @@ mod tests {
 
             // Check if imported config exists in repo
             assert!(
-                repo.has(
-                    config
-                        .path()
-                        .file_stem()
-                        .expect("Failed to get id from filename")
-                        .to_string_lossy()
-                        .borrow()
-                ),
+                repo.has(&config_id(&config.path()).unwrap()),
                 "Imported config does not exist in repository"
             );
 
@@ -494,7 +503,7 @@ mod tests {
 
         // Check if loading from disk also has the same and correct configs
         let repo_new = Repository::empty()
-            .load_user_dir(subdir)
+            .load_user_dir::<C>()
             .expect("Failed to load configs from disk");
         let mut list_old: Vec<_> = repo.list().collect();
         let mut list_new: Vec<_> = repo_new.list().collect();
@@ -506,24 +515,40 @@ mod tests {
         );
     }
 
-    /// Checks whether the [Repository] can successfully import the bundled machines.
+    /// Checks whether the [Repository] can successfully import the bundled architectures.
     #[test]
-    fn import_machines() {
-        test_import_configs(MACHINES_SUBDIR, Repository::import_machine_to_user_dir);
+    fn import_architectures() {
+        test_import_configs::<ArchitectureConfig>(Repository::import_architecture_to_user_dir);
     }
 
     /// Checks whether the [Repository] can successfully import the bundled styles.
     #[test]
     fn import_styles() {
-        test_import_configs(STYLES_SUBDIR, Repository::import_style_to_user_dir);
+        test_import_configs::<VisualConfig>(Repository::import_style_to_user_dir);
+    }
+
+    #[test]
+    fn incomplete_style_does_not_hide_bundled_styles() {
+        reset_temp_dir();
+        let file = Repository::user_dir(VisualConfig::SUBDIR)
+            .unwrap()
+            .join("draft.nastyle");
+        fs::write(file, r#"name: "Work in progress""#).unwrap();
+        let styles = Repository::empty()
+            .bundled_styles()
+            .unwrap()
+            .user_dir_styles()
+            .unwrap();
+        assert!(styles.get::<VisualConfig>("tum").unwrap().is_ok());
+        assert!(styles.get::<VisualConfig>("draft").unwrap().is_err());
     }
 
     /// Should not be able to remove bundled configs.
     #[test]
     fn cannot_remove_bundled_configs() {
         let mut repo = Repository::empty()
-            .bundled_machines()
-            .expect("Failed to load bundled machines")
+            .bundled_architectures()
+            .expect("Failed to load bundled architectures")
             .bundled_styles()
             .expect("Failed to load bundled styles");
 
@@ -561,13 +586,12 @@ mod tests {
     /// Will use `import_fn` to import the configs to the repo.
     /// Takes care of resetting the [TEMP_DIR].
     /// If `RELOAD` is set, will recreate the repository and load the imported configs from disk.
-    fn test_remove_configs<const RELOAD: bool>(
-        subdir: &str,
+    fn test_remove_configs<C: RepositoryConfig, const RELOAD: bool>(
         import_fn: impl Fn(&mut Repository, &Path) -> Result<()>,
     ) {
         reset_temp_dir();
 
-        // Directory where configs should be imported to
+        let subdir = C::SUBDIR;
         let target_dir = Repository::user_dir(subdir).expect("Failed to get config subdirectory");
 
         // Use bundled configs as source configs
@@ -586,7 +610,7 @@ mod tests {
 
         if RELOAD {
             repo = Repository::empty()
-                .load_user_dir(subdir)
+                .load_user_dir::<C>()
                 .expect("Failed load configs from disk");
         }
 
@@ -597,10 +621,7 @@ mod tests {
 
         for config in configs {
             let path = config.path();
-            let id = path
-                .file_stem()
-                .expect("Failed to get id from filename")
-                .to_string_lossy();
+            let id = config_id(&path).unwrap();
 
             // sanity-check: repository should contain the config
             assert!(
@@ -629,29 +650,30 @@ mod tests {
         }
     }
 
-    /// Checks whether the [Repository] can successfully remove imported machines.
+    /// Checks whether the [Repository] can successfully remove imported architectures.
     #[test]
-    fn remove_machines() {
-        test_remove_configs::<false>(MACHINES_SUBDIR, Repository::import_machine_to_user_dir);
+    fn remove_architectures() {
+        test_remove_configs::<ArchitectureConfig, false>(
+            Repository::import_architecture_to_user_dir,
+        );
     }
 
-    /// Checks whether the [Repository] can successfully remove imported machines.
     #[test]
     fn remove_styles() {
-        test_remove_configs::<false>(STYLES_SUBDIR, Repository::import_style_to_user_dir);
+        test_remove_configs::<VisualConfig, false>(Repository::import_style_to_user_dir);
     }
 
-    /// Checks whether the [Repository] can successfully remove imported machines.
-    /// Will first import the machines and then reload the repository.
+    /// Checks whether the [Repository] can successfully remove imported architectures.
+    /// Will first import the architectures and then reload the repository.
     #[test]
-    fn remove_machines_after_reload() {
-        test_remove_configs::<true>(MACHINES_SUBDIR, Repository::import_machine_to_user_dir);
+    fn remove_architectures_after_reload() {
+        test_remove_configs::<ArchitectureConfig, true>(
+            Repository::import_architecture_to_user_dir,
+        );
     }
 
-    /// Checks whether the [Repository] can successfully remove imported machines.
-    /// Will first import the styles and then reload the repository.
     #[test]
     fn remove_styles_after_reload() {
-        test_remove_configs::<true>(STYLES_SUBDIR, Repository::import_style_to_user_dir);
+        test_remove_configs::<VisualConfig, true>(Repository::import_style_to_user_dir);
     }
 }

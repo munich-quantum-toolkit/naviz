@@ -37,7 +37,7 @@ pub enum InputError {
 /// A config-format
 #[derive(Debug)]
 pub enum ConfigFormat {
-    Machine,
+    Architecture,
     Style,
 }
 
@@ -73,20 +73,20 @@ impl Error {
     pub fn title(&self) -> &'static str {
         match self {
             Self::LegacyInstructions => "Unsupported .na file",
-            Self::FileOpen(InputType::Config(ConfigFormat::Machine, _)) => "Invalid machine definition",
+            Self::FileOpen(InputType::Config(ConfigFormat::Architecture, _)) => "Invalid architecture definition",
             Self::FileOpen(InputType::Config(ConfigFormat::Style, _)) => "Invalid style definition",
             Self::FileOpen(InputType::Instruction(_)) => "Invalid instructions",
-            Self::Repository(RepositoryError::Search, ConfigFormat::Machine) => "Machine not found",
+            Self::Repository(RepositoryError::Search, ConfigFormat::Architecture) => "Architecture not found",
             Self::Repository(RepositoryError::Search, ConfigFormat::Style) => "Style not found",
-            Self::Repository(RepositoryError::Open(_), ConfigFormat::Machine) => "Invalid machine in repository",
+            Self::Repository(RepositoryError::Open(_), ConfigFormat::Architecture) => "Invalid architecture in repository",
             Self::Repository(RepositoryError::Open(_), ConfigFormat::Style) => "Invalid style in repository",
-            Self::Repository(RepositoryError::Load(RepositoryLoadSource::Bundled, _), ConfigFormat::Machine) => "Failed to load bundled machines",
+            Self::Repository(RepositoryError::Load(RepositoryLoadSource::Bundled, _), ConfigFormat::Architecture) => "Failed to load bundled architectures",
             Self::Repository(RepositoryError::Load(RepositoryLoadSource::Bundled, _), ConfigFormat::Style) => "Failed to load bundled styles",
-            Self::Repository(RepositoryError::Load(RepositoryLoadSource::UserDir, _), ConfigFormat::Machine) => "Failed to load machines from user-dir",
+            Self::Repository(RepositoryError::Load(RepositoryLoadSource::UserDir, _), ConfigFormat::Architecture) => "Failed to load architectures from user-dir",
             Self::Repository(RepositoryError::Load(RepositoryLoadSource::UserDir, _), ConfigFormat::Style) => "Failed to load styles from user-dir",
-            Self::Repository(RepositoryError::Import(_, _), ConfigFormat::Machine) => "Failed to import machine to user-dir",
+            Self::Repository(RepositoryError::Import(_, _), ConfigFormat::Architecture) => "Failed to import architecture to user-dir",
             Self::Repository(RepositoryError::Import(_, _), ConfigFormat::Style) => "Failed to import style to user-dir",
-            Self::Repository(RepositoryError::Remove(_), ConfigFormat::Machine) => "Failed to remove machine from user-dir",
+            Self::Repository(RepositoryError::Remove(_), ConfigFormat::Architecture) => "Failed to remove architecture from user-dir",
             Self::Repository(RepositoryError::Remove(_), ConfigFormat::Style) => "Failed to remove style from user-dir",
         }
     }
@@ -98,7 +98,7 @@ impl Error {
             Self::LegacyInstructions => {
                 "Use File → Import in MQT NAViz 0.3.2 to replay this mapping. \
                 For a new mapping, compile the circuit with the MQT QMAP zoned compiler \
-                and open the .naviz program and its matching .namachine file."
+                and open the .naviz program and its matching architecture file."
                     .into()
             }
             Self::FileOpen(InputType::Config(format, config_error)) => {
@@ -115,7 +115,7 @@ impl Error {
 /// Format a config error with location information
 fn format_config_error(format: &ConfigFormat, error: &ConfigError) -> String {
     let file_type = match format {
-        ConfigFormat::Machine => "machine configuration",
+        ConfigFormat::Architecture => "architecture",
         ConfigFormat::Style => "style configuration",
     };
 
@@ -168,8 +168,7 @@ fn format_config_error(format: &ConfigFormat, error: &ConfigError) -> String {
             format!(
                 "Failed to process {file_type} file content.\n\n\
                 {config_error}\n\n\
-                The file syntax is correct, but the content validation failed.\n\
-                Please check that all required fields are present and have valid values."
+                Check the syntax, required fields, and values."
             )
         }
     }
@@ -242,7 +241,7 @@ fn format_parse_error_context(error: &ParseErrorInner) -> String {
 /// Format a repository error with context
 fn format_repository_error(error: &RepositoryError, config_format: &ConfigFormat) -> String {
     let item_type = match config_format {
-        ConfigFormat::Machine => "machine",
+        ConfigFormat::Architecture => "architecture",
         ConfigFormat::Style => "style",
     };
 
@@ -330,10 +329,7 @@ fn format_repository_error(error: &RepositoryError, config_format: &ConfigFormat
                     )
                 }
                 RErr::ConfigReadError(cfg_err) => format!(
-                    "Imported {item_type} file has invalid semantic content.\n\n\
-                    Validation error: {cfg_err}\n\
-                    The syntax was correct but values failed validation.\n\
-                    Check that required fields exist and values are within allowed ranges."
+                    "Could not import the {item_type} file.\n\n{cfg_err}"
                 ),
                 RErr::IdError => format!(
                     "Imported {item_type} contains invalid or duplicate identifiers.\n\n\

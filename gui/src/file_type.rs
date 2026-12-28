@@ -6,7 +6,7 @@ use crate::error::{Error, Result};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileType {
     Instructions,
-    Machine,
+    Architecture,
     Style,
 }
 
@@ -19,7 +19,7 @@ impl FileType {
         if extension.eq_ignore_ascii_case("na") {
             return Err(Error::LegacyInstructions);
         }
-        Ok([Self::Instructions, Self::Machine, Self::Style]
+        Ok([Self::Instructions, Self::Architecture, Self::Style]
             .into_iter()
             .find(|ty| ty.extensions().contains(&extension)))
     }
@@ -37,14 +37,14 @@ impl FileFilter for FileType {
     fn name(&self) -> &'static str {
         match self {
             FileType::Instructions => "NAViz instructions",
-            FileType::Machine => "NAViz machine",
+            FileType::Architecture => "Architecture",
             FileType::Style => "NAViz style",
         }
     }
     fn extensions(&self) -> &'static [&'static str] {
         match self {
             FileType::Instructions => &["naviz"],
-            FileType::Machine => &["namachine"],
+            FileType::Architecture => &["json"],
             FileType::Style => &["nastyle"],
         }
     }
@@ -63,7 +63,7 @@ mod test {
         }
         for (name, expected) in [
             ("rotation.naviz", Some(FileType::Instructions)),
-            ("rotation.namachine", Some(FileType::Machine)),
+            ("rotation.json", Some(FileType::Architecture)),
             ("tum.nastyle", Some(FileType::Style)),
             ("notes.txt", None),
         ] {

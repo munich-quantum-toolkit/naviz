@@ -132,10 +132,7 @@ impl VideoExport {
 
     /// Gets the frame times for the duration of the [Animator] and the set `fps`.
     fn get_frame_times(&self) -> impl Iterator<Item = f32> {
-        let frame_count: u64 = (self.animator.duration() * self.fps)
-            .ceil()
-            .try_into()
-            .unwrap();
+        let frame_count = (self.animator.duration() * f64::from(self.fps)).ceil() as u64;
         let fps = self.fps;
         (0..=frame_count).map(move |i| i as f32 * (1. / fps as f32))
     }
@@ -177,7 +174,7 @@ impl VideoExport {
             .filter_map(Result::ok)
             .map(|ms| ms as f32 / 1_000_000.);
 
-        let duration = self.animator.duration().try_into().unwrap();
+        let duration = self.animator.duration() as f32;
 
         let encode_progress = progress.clone();
         thread::spawn(move || {

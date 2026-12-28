@@ -1,27 +1,23 @@
-use fraction::{Fraction, ToPrimitive};
+use fraction::{GenericFraction, Integer, Ratio, ToPrimitive};
 
-/// Something that can be converted into a float ([f32] or [f64]).
+/// Convert exact coordinates and timing values for playback.
 pub(crate) trait ToFloat {
-    /// Converts this value to a [f32]
-    fn f32(self) -> f32;
-    /// Converts this value to a [f64]
-    fn f64(self) -> f64;
+    fn f32(&self) -> f32;
+    fn f64(&self) -> f64;
 }
 
-/// Converts a `Fraction` to a float.
-///
-/// For [`f32`], falls back to parsing the string representation if [`TryInto`]
-/// fails. For [`f64`], converts finite values directly from the ratio.
-impl ToFloat for Fraction {
-    fn f32(self) -> f32 {
-        self.try_into().unwrap_or_else(|_| {
-            self.to_string()
-                .parse()
-                .expect("Fraction produced an invalid number representation")
-        })
+impl<T: Clone + Integer + ToPrimitive> ToFloat for GenericFraction<T>
+where
+    Ratio<T>: ToPrimitive,
+{
+    fn f32(&self) -> f32 {
+        self.to_f32().unwrap_or_else(|| self.f64() as f32)
     }
 
-    fn f64(self) -> f64 {
+    fn f64(&self) -> f64 {
+        if let Some(integer) = self.to_i64() {
+            return integer as f64;
+        }
         // Convert the ratio directly. Rounding its numerator and denominator
         // separately can move a CZ pair outside its interaction radius.
         let Self::Rational(sign, ratio) = self else {

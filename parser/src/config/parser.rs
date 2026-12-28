@@ -1,9 +1,9 @@
-use super::lexer::{self, Token};
+use super::lexer::Token;
 use crate::{common, ParseError};
 use std::fmt::Debug;
 use token::{block_close, block_open, identifier, ignore_comments, separator};
 use try_into_value::TryIntoValue;
-use winnow::combinator::{alt, preceded, repeat, separated_pair, terminated};
+use winnow::combinator::{alt, preceded, repeat, terminated};
 use winnow::prelude::*;
 
 // Re-export the common parser
@@ -19,8 +19,6 @@ pub enum ConfigItem {
     Block(String, Config),
     // `identifier`, `name`, `content`
     NamedBlock(String, Value, Config),
-    /// A named decimal property outside the playback number range.
-    DecimalLiteral(String, String),
 }
 
 /// A [Config] is all [ConfigItem]s of a parsed config.
@@ -51,28 +49,17 @@ pub fn config_item<S: TryIntoValue + Clone + Debug + PartialEq>(
     alt((property, block, named_block)).parse_next(input)
 }
 
-/// Try to parse a single [ConfigItem::Property] from a stream of [Token]s.
-///
-/// If a named decimal exceeds the playback range, this returns a
-/// [ConfigItem::DecimalLiteral] with the original decimal text.
+/// Try to parse a [ConfigItem::Property] from a stream of [Token]s.
 pub fn property<S: TryIntoValue + Clone + Debug + PartialEq>(
     input: &mut &[Token<S>],
 ) -> ModalResult<ConfigItem> {
-    let colon = (ignore_comments, separator, ignore_comments);
-    let decimal_literal = winnow::token::any.verify_map(|token| match token {
-        Token::Value(lexer::Value::Number(n)) => {
-            let text = S::string(n).ok()?;
-            lexer::value::number_raw.parse(text.as_str()).ok()?;
-            Some(text)
-        }
-        _ => None,
-    });
-    alt((
-        separated_pair(any_value, colon, any_value).map(|(k, v)| ConfigItem::Property(k, v)),
-        separated_pair(identifier, colon, decimal_literal)
-            .map(|(name, text)| ConfigItem::DecimalLiteral(name, text)),
-    ))
-    .parse_next(input)
+    (
+        terminated(any_value, ignore_comments),
+        terminated(separator, ignore_comments),
+        any_value,
+    )
+        .map(|(k, _, v)| ConfigItem::Property(k, v))
+        .parse_next(input)
 }
 
 /// Try to parse a [ConfigItem::Block] from a stream of [Token]s.
