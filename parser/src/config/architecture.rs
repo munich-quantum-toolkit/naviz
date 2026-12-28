@@ -295,10 +295,16 @@ struct Array {
 }
 
 fn coordinate(origin: Fraction, spacing: Fraction, index: u64) -> Result<Fraction, Error> {
-    spacing
-        .checked_mul(&Fraction::from(index))
-        .and_then(|offset| origin.checked_add(&offset))
-        .ok_or_else(|| ErrorKind::Invalid("array exceeds coordinate range").into())
+    if let (Some(base), Some(step)) = (origin.to_u64(), spacing.to_u64()) {
+        step.checked_mul(index)
+            .and_then(|offset| base.checked_add(offset))
+            .map(Fraction::from)
+    } else {
+        spacing
+            .checked_mul(&Fraction::from(index))
+            .and_then(|offset| origin.checked_add(&offset))
+    }
+    .ok_or_else(|| ErrorKind::Invalid("array exceeds coordinate range").into())
 }
 
 impl Array {
@@ -542,6 +548,7 @@ mod test {
             json!({"zones":[{"id":"a","from":[0,0],"to":[1,1],"role":"storage"}]}),
             json!({"storage":[]}),
             json!({"storage":[a,a]}),
+            json!({"storage":[{"id":1,"origin":[u64::MAX,0],"rows":1,"columns":1,"spacing":[1,1]}]}),
             json!({"array_pairs":[{"arrays":[a,b]}]}),
             json!({"array_pairs":[{"arrays":[a]}]}),
             json!({"storage":[a],"zones":[{"id":"global","from":[0,0],"to":[2,2]}]}),
@@ -562,11 +569,15 @@ mod test {
         let mut file: Value = serde_json::from_slice(EXAMPLE).unwrap();
         file.as_object_mut().unwrap().remove("traps");
         file.as_object_mut().unwrap().remove("zones");
-        file["storage"] = json!([{"id":0,"origin":[2,4],"rows":1,"columns":2,"spacing":[3,5]}]);
+        file["storage"] = json!([{"id":0,"origin":[2,-1],"rows":2,"columns":2,"spacing":[3,0.5]}]);
         let architecture = parse_architecture(&file).unwrap();
         assert_eq!(architecture.zone.len(), 1);
-        assert_eq!(architecture.zone["global"].from, (2.into(), 4.into()));
-        assert_eq!(architecture.zone["global"].to, (8.into(), 9.into()));
+        assert_eq!(architecture.zone["global"].from, (2.into(), (-1).into()));
+        assert_eq!(architecture.zone["global"].to, (8.into(), 0.into()));
+        assert_eq!(
+            architecture.trap["trap0_1_1"].position,
+            (5.into(), -Fraction::new(1u64, 2u64))
+        );
     }
 
     #[test]

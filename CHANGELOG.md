@@ -19,6 +19,7 @@ releases may include breaking changes.
 
 ### Changed
 
+- ⚡️ Expand integer trap arrays faster ([#714]) ([**@burgholzer**])
 - ⚡️ Skip distant atoms when finding CZ targets ([#714]) ([**@burgholzer**])
 - 🐛 Reject zone IDs that cannot be used in a program ([#714])
   ([**@burgholzer**])
