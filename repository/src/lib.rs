@@ -1,5 +1,4 @@
-//! [Repository] for loading configs.
-//! Also contains bundled configs.
+//! Loads bundled and user-defined architectures and styles.
 
 #[cfg(test)]
 use std::cell::RefCell;
@@ -131,12 +130,12 @@ impl Repository {
         Ok(self)
     }
 
-    /// Loads the bundled architectures into the passed [Repository]
+    /// Loads the bundled architectures.
     pub fn bundled_architectures(self) -> Result<Self> {
         self.load_bundled::<ArchitectureConfig>(&BUNDLED_ARCHITECTURES)
     }
 
-    /// Loads the bundled styles into the passed [Repository]
+    /// Loads the bundled styles.
     pub fn bundled_styles(self) -> Result<Self> {
         self.load_bundled::<VisualConfig>(&BUNDLED_STYLES)
     }
@@ -182,12 +181,12 @@ impl Repository {
         Ok(self)
     }
 
-    /// Loads the architectures from the user-directory into the passed [Repository]
+    /// Loads architectures from the user directory.
     pub fn user_dir_architectures(self) -> Result<Self> {
         self.load_user_dir::<ArchitectureConfig>()
     }
 
-    /// Loads the styles from the user-directory into the passed [Repository]
+    /// Loads styles from the user directory.
     pub fn user_dir_styles(self) -> Result<Self> {
         self.load_user_dir::<VisualConfig>()
     }

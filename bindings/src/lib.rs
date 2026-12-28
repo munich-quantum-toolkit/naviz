@@ -25,12 +25,13 @@ pub mod pynaviz {
 
     use super::{ParseError, VideoExportError};
 
+    /// Provides access to architecture or style files by ID.
     #[pyclass]
     pub struct Repository(naviz_repository::Repository);
 
     #[pymethods]
     impl Repository {
-        /// Get the styles repository.
+        /// Returns the repository of bundled and user-defined styles.
         #[staticmethod]
         pub fn styles() -> PyResult<Self> {
             Ok(Self(
@@ -44,7 +45,7 @@ pub mod pynaviz {
             ))
         }
 
-        /// Get the architecture repository.
+        /// Returns the repository of bundled and user-defined architectures.
         #[staticmethod]
         pub fn architectures() -> PyResult<Self> {
             Ok(Self(
@@ -58,9 +59,7 @@ pub mod pynaviz {
             ))
         }
 
-        /// Return the contents of the configuration file as a string.
-        ///
-        /// Return ``None`` if the repository has no entry for ``identifier``.
+        /// Returns the configuration file contents as a string, or ``None`` if ``identifier`` is unknown.
         pub fn get(&self, identifier: &str) -> PyResult<Option<String>> {
             if let Some(content) = self.0.get_raw(identifier) {
                 let content = content
@@ -73,10 +72,9 @@ pub mod pynaviz {
         }
     }
 
-    /// Export the program in ``input_data`` to ``output`` at the given resolution and frame rate.
+    /// Exports the program in ``input_data`` to ``output`` at the given resolution and frame rate.
     ///
-    /// Pass the architecture as a JSON string and the style as a string.
-    /// You can also retrieve both from ``Repository`` by ID.
+    /// ``architecture`` is a JSON string and ``style`` is the text of a style file. You can get both by ID from ``Repository``.
     #[pyfunction]
     pub fn export_video(
         input_data: &str,
