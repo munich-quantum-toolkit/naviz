@@ -19,17 +19,12 @@ releases may include breaking changes.
 
 ### Changed
 
-- ⚡️ Build gate animations faster for large zones and long sequences ([#714])
-  ([**@burgholzer**])
-- ⚡️ Expand integer trap arrays faster ([#714]) ([**@burgholzer**])
-- ⚡️ Index atoms by ID for moves and local gates ([#714]) ([**@burgholzer**])
-- ⚡️ Skip distant atoms when finding CZ targets ([#714]) ([**@burgholzer**])
-- 🐛 Reject zone IDs that cannot be used in a program ([#714])
-  ([**@burgholzer**])
-- 💥 Use `f64` for playback times and speed so that long sequences of decimal
-  durations no longer overflow the animation clock ([#714]) ([**@denialhaag**])
 - 💥 Use one JSON architecture file for playback and for zoned compilation in
-  MQT QMAP ([#714]) ([**@denialhaag**])
+  MQT QMAP ([#714]) ([**@denialhaag**], [**@burgholzer**])
+- 💥 Use `f64` for movement speed and playback times in the Rust API ([#714])
+  ([**@denialhaag**])
+- ⚡️ Reduce the time it takes to load large trap arrays and prepare long
+  programs for playback ([#714]) ([**@burgholzer**])
 
 ### Removed
 
@@ -38,8 +33,7 @@ releases may include breaking changes.
 
 ### Fixed
 
-- 🐛 Include the initial height of each atom in the viewport ([#714])
-  ([**@burgholzer**])
+- 🐛 Keep atoms in view at the start of playback ([#714]) ([**@burgholzer**])
 - 🐛 Enable graphics backends for video export from the standalone Python wheel
   ([#698]) ([**@denialhaag**], [**@burgholzer**])
 
