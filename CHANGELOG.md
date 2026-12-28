@@ -35,6 +35,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Include the initial height of each atom in the viewport ([#714])
+  ([**@burgholzer**])
 - 🐛 Enable graphics backends for video export from the standalone Python wheel
   ([#698]) ([**@denialhaag**], [**@burgholzer**])
 

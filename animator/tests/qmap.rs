@@ -205,6 +205,13 @@ fn cz_during_decimal_move() {
 }
 
 #[test]
+fn viewport_includes_initial_atom_height() {
+    let animator = animate(&architecture(), "atom (0, 500) atom0", style());
+    let (_, (_, bottom)) = animator.config().content_extent;
+    assert!(bottom >= 500.);
+}
+
+#[test]
 fn rotation_zone_includes_its_decimal_boundary() {
     let style = style();
     let resting_radius = style.atom.radius.to_f32().unwrap();

@@ -161,20 +161,22 @@ impl Animator {
             .map(|(t, i)| (t.f64(), i.into()))
             .collect();
 
-        // Extract the positions / coordinates
-        let setup_positions = input.setup.iter().map(|a| match a {
-            SetupInstruction::Atom { position, .. } => position,
-        });
-        let setup_xs = setup_positions.clone().map(|p| p.0);
-        let setup_ys = setup_positions.clone().map(|p| p.0);
-
-        // (tl_x, tl_y, br_x, br_y)
-        let mut content_extent = (
-            setup_xs.clone().min().unwrap_or_default(),
-            setup_ys.clone().min().unwrap_or_default(),
-            setup_xs.clone().max().unwrap_or_default(),
-            setup_ys.clone().max().unwrap_or_default(),
-        );
+        let mut setup = input
+            .setup
+            .iter()
+            .map(|SetupInstruction::Atom { position, .. }| *position);
+        let (x, y) = setup.next().unwrap_or_default();
+        let mut content_extent = (x, y, x, y);
+        let mut include = |(x, y)| {
+            content_extent.0 = content_extent.0.min(x);
+            content_extent.1 = content_extent.1.min(y);
+            content_extent.2 = content_extent.2.max(x);
+            content_extent.3 = content_extent.3.max(y);
+        };
+        setup
+            .chain(architecture.zone.values().flat_map(|z| [z.from, z.to]))
+            .chain(architecture.trap.values().map(|t| t.position))
+            .for_each(&mut include);
 
         let mut duration_total = 0.0_f64;
 
@@ -207,12 +209,8 @@ impl Animator {
                     // Update duration of group
                     duration = duration.max(current_duration);
 
-                    // update extent
                     if let Some(position) = get_position(&instruction) {
-                        content_extent.0 = content_extent.0.min(position.0);
-                        content_extent.1 = content_extent.1.min(position.1);
-                        content_extent.2 = content_extent.2.max(position.0);
-                        content_extent.3 = content_extent.3.max(position.1);
+                        include(position);
                     }
 
                     targeted(&mut atoms, &instruction, start_time, architecture).for_each(|a| {
@@ -243,19 +241,6 @@ impl Animator {
                     .unwrap_or_else(|idx| idx);
                 absolute_timeline.insert(idx, (next_time, relative_timeline));
             }
-        }
-
-        // Grow content extent to fit zones and traps
-        for (x, y) in architecture
-            .zone
-            .iter()
-            .flat_map(|z| [z.1.from, z.1.to])
-            .chain(architecture.trap.iter().map(|t| t.1.position))
-        {
-            content_extent.0 = content_extent.0.min(x);
-            content_extent.1 = content_extent.1.min(y);
-            content_extent.2 = content_extent.2.max(x);
-            content_extent.3 = content_extent.3.max(y);
         }
 
         // Apply the display margin after conversion so full-range fractions cannot overflow.
