@@ -25,7 +25,7 @@ pub mod pynaviz {
 
     use super::{ParseError, VideoExportError};
 
-    /// Provides access to architecture or style files by ID.
+    /// Provides access to architecture or style files by identifier.
     #[pyclass]
     pub struct Repository(naviz_repository::Repository);
 
@@ -74,7 +74,7 @@ pub mod pynaviz {
 
     /// Exports the program in ``input_data`` to ``output`` at the given resolution and frame rate.
     ///
-    /// ``architecture`` is a JSON string and ``style`` is the text of a style file. You can get both by ID from ``Repository``.
+    /// ``architecture`` is a JSON string and ``style`` is the text of a style file. You can retrieve both from ``Repository`` by identifier.
     #[pyfunction]
     pub fn export_video(
         input_data: &str,

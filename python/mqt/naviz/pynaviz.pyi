@@ -6,7 +6,7 @@ __all__ = ["Repository", "export_video"]
 
 @final
 class Repository:
-    """Provides access to architecture or style files by ID."""
+    """Provides access to architecture or style files by identifier."""
     @staticmethod
     def architectures() -> Repository:
         """Returns the repository of bundled and user-defined architectures."""
@@ -26,5 +26,5 @@ def export_video(
 ) -> None:
     """Exports the program in ``input_data`` to ``output`` at the given resolution and frame rate.
 
-    ``architecture`` is a JSON string and ``style`` is the text of a style file. You can get both by ID from ``Repository``.
+    ``architecture`` is a JSON string and ``style`` is the text of a style file. You can retrieve both from ``Repository`` by identifier.
     """
