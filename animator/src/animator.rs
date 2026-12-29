@@ -104,9 +104,9 @@ impl AtomTimelines {
 }
 
 /// An atom while the animator builds the playback timelines.
-struct Atom {
+struct Atom<'a> {
     /// The atom identifier from the program.
-    id: String,
+    id: &'a str,
     /// The atom's motion at scheduled instruction times.
     motion: Motion,
     /// The atom's playback timelines.
@@ -156,17 +156,15 @@ impl Animator {
         let mut atoms: Vec<_> = input
             .setup
             .iter()
-            .map(|a| match a {
-                SetupInstruction::Atom { position, id } => Atom {
-                    id: id.clone(),
-                    motion: Motion::new(*position),
-                    timelines: AtomTimelines::with_position(
-                        (*position).into(),
-                        Color::default(),
-                        visual.atom.radius.f32(),
-                        false,
-                    ),
-                },
+            .map(|SetupInstruction::Atom { position, id }| Atom {
+                id,
+                motion: Motion::new(*position),
+                timelines: AtomTimelines::with_position(
+                    (*position).into(),
+                    Color::default(),
+                    visual.atom.radius.f32(),
+                    false,
+                ),
             })
             .collect();
 
@@ -193,14 +191,15 @@ impl Animator {
             if let Some((_, position)) = destination(&instruction) {
                 include(position);
             }
-            let targets = targeted(&mut atoms, &instruction, &start, architecture, indices);
+            let targets = targeted(&mut atoms, &instruction, &start, architecture, indices)
+                .map(|atom| &mut atom.timelines);
             let time = start.f32();
             insert_animation(targets, &instruction, time, end.f32() - time, &visual);
             duration_total = duration_total.max(end);
         }
         let atoms = atoms
             .into_iter()
-            .map(|atom| (get_name(&visual.atom.legend.name, &atom.id), atom.timelines))
+            .map(|atom| (get_name(&visual.atom.legend.name, atom.id), atom.timelines))
             .collect();
 
         // Apply the display margin after conversion so full-range fractions cannot overflow.
@@ -486,7 +485,8 @@ fn schedule(
         .into_iter()
         .map(|(start, groups)| (Exact::from_fraction(start), groups.into()))
         .collect();
-    let mut scheduled = Vec::new();
+    let mut scheduled = Vec::with_capacity(pending.len());
+    let mut durations = Vec::new();
 
     let load = decimal(architecture.time.load);
     let store = decimal(architecture.time.store);
@@ -514,9 +514,9 @@ fn schedule(
         };
 
         // Only variable groups allow instructions to finish before the group ends.
-        let durations: Vec<_> = group.instructions.iter().map(duration).collect();
-        let end = &start + &durations.iter().max().cloned().unwrap_or_default();
-        for (instruction, duration) in group.instructions.into_iter().zip(durations) {
+        durations.extend(group.instructions.iter().map(duration));
+        let end = &start + durations.iter().max().unwrap_or(&Exact::zero());
+        for (instruction, duration) in group.instructions.into_iter().zip(durations.drain(..)) {
             let finish = if group.variable {
                 &start + &duration
             } else {
@@ -554,13 +554,13 @@ fn destination(instruction: &TimedInstruction) -> Option<(&str, Coordinates)> {
 }
 
 /// Selects the atoms affected when the instruction starts.
-fn targeted<'a>(
-    mut atoms: &'a mut [Atom],
+fn targeted<'a, 'id>(
+    mut atoms: &'a mut [Atom<'id>],
     instruction: &'a TimedInstruction,
     time: &'a Exact,
     architecture: &'a ArchitectureConfig,
     indices: impl Fn(&str) -> Range<usize>,
-) -> impl Iterator<Item = &'a mut AtomTimelines> {
+) -> impl Iterator<Item = &'a mut Atom<'id>> {
     let (targets, zones): (&[String], Vec<_>) = match instruction {
         TimedInstruction::Load { id, .. }
         | TimedInstruction::Store { id, .. }
@@ -578,7 +578,7 @@ fn targeted<'a>(
     if let ([], [id]) = (zones.as_slice(), targets) {
         atoms = &mut atoms[indices(id)];
     }
-    let named = move |atom: &Atom| targets.contains(&atom.id);
+    let named = move |atom: &Atom| targets.iter().any(|id| id == atom.id);
     let cz = matches!(instruction, TimedInstruction::Cz { .. }).then(|| {
         let mut in_zone: Vec<_> = atoms
             .iter()
@@ -630,7 +630,7 @@ fn targeted<'a>(
             Some(targeted) => targeted[idx],
             None => named(atom) || atom.motion.position_in_zones(time, &zones).is_some(),
         };
-        selected.then_some(&mut atom.timelines)
+        selected.then_some(atom)
     })
 }
 
