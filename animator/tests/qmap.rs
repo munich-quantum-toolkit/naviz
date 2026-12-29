@@ -241,6 +241,23 @@ fn cz_during_decimal_move() {
 }
 
 #[test]
+fn cz_includes_named_atoms_outside_the_zone() {
+    // At the midpoint of the load, atom1 is exactly 10 units from atom0 in zone_cz0.
+    let program = "atom (12, 30) atom0
+                   atom (1, 30) atom1
+                   atom (4, 30) atom2
+                   @0 load (3, 30) atom1
+                   @0.5 cz {zone_cz0, atom1}";
+    let style = style();
+    let resting_radius = style.atom.radius.to_f32().unwrap();
+    let animator = animate(&architecture(), program, style);
+    let atoms = animator.state(1.0.into()).atoms;
+    assert!(atoms[0].size > resting_radius);
+    assert!(atoms[1].size > resting_radius);
+    assert_eq!(atoms[2].size, resting_radius);
+}
+
+#[test]
 fn cz_uses_scheduled_order_for_relative_times() {
     let style = style();
     // In each program the move finishes by the time the CZ starts.

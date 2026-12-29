@@ -1,7 +1,11 @@
 use std::ops::{Add, Mul};
 
-use crate::to_float::ToFloat;
-use fraction::{DynaFraction, One, Sign, Zero};
+use crate::{
+    exact::{decimal, Exact},
+    interpolator::ConstantJerkFixedAverageVelocity,
+    to_float::ToFloat,
+};
+use fraction::{One, Sign, Zero};
 use naviz_parser::config::{architecture::ZoneConfig, position::Position as Coordinates};
 
 /// A playback position, rounded to [f32] after interpolation.
@@ -12,15 +16,6 @@ impl From<Coordinates> for AtomPosition {
     fn from((x, y): Coordinates) -> Self {
         Self(x.f64(), y.f64())
     }
-}
-
-/// A fraction that can grow beyond `u64` when adding times or squaring distances.
-pub(crate) type Exact = DynaFraction<u64>;
-
-/// Converts the shortest decimal representation of `value` to a fraction.
-/// `Fraction::from` rounds small positive durations below [f64::EPSILON] to zero.
-pub(crate) fn decimal(value: f64) -> Exact {
-    value.to_string().parse().expect("finite playback value")
 }
 
 struct Move {
@@ -72,25 +67,35 @@ impl Motion {
         (from, (time > &current.start).then_some(current))
     }
 
-    /// Checks the gate's zones at the scheduled time, unless the gate names the atom.
-    pub(crate) fn gate_target(
+    /// Returns the atom's position at `time`.
+    pub(crate) fn position_at(&self, time: &Exact) -> ScheduledPosition {
+        let (from, active) = self.segment(time);
+        ScheduledPosition::at(from, active, time)
+    }
+
+    /// Returns the position at `time` if it lies in one of the zones.
+    pub(crate) fn position_in_zones(
         &self,
         time: &Exact,
         zones: &[&ZoneConfig],
-        direct: bool,
     ) -> Option<ScheduledPosition> {
+        if zones.is_empty() {
+            return None;
+        }
         let (from, active) = self.segment(time);
-        // Check resting atoms in the original coordinate type.
+        // Reject resting atoms outside the zones before widening their coordinates.
         if active.is_none() {
             let (x, y) = from;
-            let selected = direct
-                || zones
-                    .iter()
-                    .any(|z| z.from.0 <= x && x <= z.to.0 && z.from.1 <= y && y <= z.to.1);
-            return selected.then(|| ScheduledPosition::at(from, None, time));
+            return zones
+                .iter()
+                .any(|z| z.from.0 <= x && x <= z.to.0 && z.from.1 <= y && y <= z.to.1)
+                .then(|| ScheduledPosition::at(from, None, time));
         }
         let position = ScheduledPosition::at(from, active, time);
-        (direct || zones.iter().any(|zone| position.in_zone(zone))).then_some(position)
+        zones
+            .iter()
+            .any(|zone| position.in_zone(zone))
+            .then_some(position)
     }
 
     /// Gets the distance to `destination` for a move starting at `time`.
@@ -108,8 +113,7 @@ impl Motion {
                 return dx.abs();
             }
         }
-        // Diagonals can have irrational lengths. Bound the precision of interrupted
-        // moves too, since each interpolation cubes the previous denominator.
+        // Diagonals can have irrational lengths. Repeated interruptions cube the denominator.
         decimal(dx.f64().hypot(dy.f64()))
     }
 }
@@ -122,9 +126,9 @@ impl ScheduledPosition {
         let Some(current) = active else {
             return Self(Exact::from_fraction(from.0), Exact::from_fraction(from.1));
         };
-        // The constant-jerk curve with zero speed at both ends is 3u² - 2u³.
-        let u = (time - &current.start) / (&current.end - &current.start);
-        let progress = &u * &u * (Exact::from(3) - &u * Exact::from(2));
+        let elapsed = time - &current.start;
+        let progress =
+            ConstantJerkFixedAverageVelocity::progress(elapsed / (&current.end - &current.start));
         let interpolate = |a, b| {
             let a = Exact::from_fraction(a);
             let delta = &Exact::from_fraction(b) - &a;
@@ -150,7 +154,7 @@ impl ScheduledPosition {
         radius.value >= 0. && &dx * &dx + &dy * &dy <= radius.squared
     }
 
-    pub(crate) fn in_zone(&self, zone: &ZoneConfig) -> bool {
+    fn in_zone(&self, zone: &ZoneConfig) -> bool {
         let exact = Exact::from_fraction;
         self.0 >= exact(zone.from.0)
             && self.1 >= exact(zone.from.1)

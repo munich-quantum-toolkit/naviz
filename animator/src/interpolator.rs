@@ -3,6 +3,7 @@
 use std::ops::{Add, Mul};
 
 use crate::{
+    exact::{decimal, Exact},
     position::{AtomPosition, Position},
     timeline::{Duration, Time},
 };
@@ -278,6 +279,13 @@ pub struct MaxVelocity(pub f32);
 pub struct ConstantJerkFixedMaxVelocity();
 
 impl ConstantJerkFixedMaxVelocity {
+    /// Returns the time per unit distance for a move with the given maximum speed.
+    ///
+    /// With constant jerk, the average speed is two thirds of the maximum.
+    pub(crate) fn time_per_distance(max_velocity: f64) -> Exact {
+        Exact::new(3u64, 2u64) / decimal(max_velocity)
+    }
+
     pub fn new_fixed(max_velocity: MaxVelocity) -> FixedArgument<MaxVelocity, Self> {
         FixedArgument {
             argument: max_velocity,
@@ -321,6 +329,11 @@ impl AverageVelocity {
 pub struct ConstantJerkFixedAverageVelocity();
 
 impl ConstantJerkFixedAverageVelocity {
+    /// Returns the fraction of the path covered at normalized time `u`.
+    pub(crate) fn progress(u: Exact) -> Exact {
+        &u * &u * (Exact::from(3) - &u * Exact::from(2))
+    }
+
     pub fn new_fixed(average_velocity: AverageVelocity) -> FixedArgument<AverageVelocity, Self> {
         FixedArgument {
             argument: average_velocity,

@@ -29,11 +29,12 @@ use regex::Regex;
 
 use crate::{
     color::Color,
+    exact::{decimal, Exact},
     interpolator::{
-        Constant, ConstantJerkFixedAverageVelocity, ConstantTransitionPoint, Endpoint,
-        InterpolationFunction, Triangle,
+        Constant, ConstantJerkFixedAverageVelocity, ConstantJerkFixedMaxVelocity,
+        ConstantTransitionPoint, Endpoint, InterpolationFunction, Triangle,
     },
-    position::{decimal, AtomPosition, Exact, InteractionRadius, Motion, Position},
+    position::{AtomPosition, InteractionRadius, Motion, Position},
     timeline::{Time, Timeline},
     to_float::ToFloat,
 };
@@ -104,17 +105,19 @@ impl AtomTimelines {
 
 /// An atom while the animator builds the playback timelines.
 struct Atom {
+    /// The atom identifier from the program.
     id: String,
+    /// The atom's motion at scheduled instruction times.
     motion: Motion,
+    /// The atom's playback timelines.
     timelines: AtomTimelines,
 }
 
-/// The animator.
-/// Contains the playback timelines and static [Config].
+/// The playback timelines and static [Config] for an animation.
 ///
-/// Use [Animator::state] to get the animated state
-/// and [Animator::config] to get the [Config].
+/// Use [Animator::state] to get the animated state and [Animator::config] to get the [Config].
 pub struct Animator {
+    /// The display name and playback timelines of each atom in setup order.
     atoms: Vec<(String, AtomTimelines)>,
     config: Arc<Config>,
 
@@ -472,8 +475,7 @@ impl Animator {
 
 /// Resolves the [AbsoluteTimeline] into start times, end times, and instructions.
 ///
-/// Record all moves before selecting gate targets. A negative relative offset
-/// can place a move before a gate that appears earlier in the program.
+/// A negative offset can schedule a move before a gate listed earlier, so record all moves first.
 fn schedule(
     instructions: AbsoluteTimeline,
     architecture: &ArchitectureConfig,
@@ -491,8 +493,8 @@ fn schedule(
     let rz = decimal(architecture.time.rz);
     let ry = decimal(architecture.time.ry);
     let cz = decimal(architecture.time.cz);
-    // With constant jerk, the average speed is two thirds of the maximum.
-    let time_per_distance = Exact::new(3u64, 2u64) / decimal(architecture.movement.max_speed);
+    let time_per_distance =
+        ConstantJerkFixedMaxVelocity::time_per_distance(architecture.movement.max_speed);
 
     while let Some((start, mut relative)) = pending.pop_front() {
         let Some((_, _, group)) = relative.pop_front() else {
@@ -511,8 +513,7 @@ fn schedule(
             TimedInstruction::Cz { .. } => cz.clone(),
         };
 
-        // All instructions in a group start together. Only variable groups
-        // allow a shorter instruction to finish before the group ends.
+        // Only variable groups allow instructions to finish before the group ends.
         let durations: Vec<_> = group.instructions.iter().map(duration).collect();
         let end = &start + &durations.iter().max().cloned().unwrap_or_default();
         for (instruction, duration) in group.instructions.into_iter().zip(durations) {
@@ -552,7 +553,7 @@ fn destination(instruction: &TimedInstruction) -> Option<(&str, Coordinates)> {
     }
 }
 
-/// Select the atoms affected when the instruction starts.
+/// Selects the atoms affected when the instruction starts.
 fn targeted<'a>(
     mut atoms: &'a mut [Atom],
     instruction: &'a TimedInstruction,
@@ -577,14 +578,17 @@ fn targeted<'a>(
     if let ([], [id]) = (zones.as_slice(), targets) {
         atoms = &mut atoms[indices(id)];
     }
+    let named = move |atom: &Atom| targets.contains(&atom.id);
     let cz = matches!(instruction, TimedInstruction::Cz { .. }).then(|| {
         let mut in_zone: Vec<_> = atoms
             .iter()
             .enumerate()
             .filter_map(|(idx, a)| {
-                let position = a
-                    .motion
-                    .gate_target(time, &zones, targets.contains(&a.id))?;
+                let position = if named(a) {
+                    a.motion.position_at(time)
+                } else {
+                    a.motion.position_in_zones(time, &zones)?
+                };
                 Some((idx, position.coordinates(), position))
             })
             .collect();
@@ -621,20 +625,16 @@ fn targeted<'a>(
         }
         targeted
     });
-    atoms
-        .iter_mut()
-        .enumerate()
-        .filter(move |(idx, a)| match &cz {
-            Some(targeted) => targeted[*idx],
-            None => {
-                targets.contains(&a.id)
-                    || (!zones.is_empty() && a.motion.gate_target(time, &zones, false).is_some())
-            }
-        })
-        .map(|(_, a)| &mut a.timelines)
+    atoms.iter_mut().enumerate().filter_map(move |(idx, atom)| {
+        let selected = match &cz {
+            Some(targeted) => targeted[idx],
+            None => named(atom) || atom.motion.position_in_zones(time, &zones).is_some(),
+        };
+        selected.then_some(&mut atom.timelines)
+    })
 }
 
-/// Add the keyframes for one instruction to all its targets.
+/// Adds the keyframes for one instruction to all its targets.
 fn insert_animation<'a>(
     mut targets: impl Iterator<Item = &'a mut AtomTimelines>,
     instruction: &TimedInstruction,
