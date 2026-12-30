@@ -220,12 +220,8 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
     /// Adds a keyframe into this [Timeline]
     pub fn add(&mut self, keyframe: impl Into<Keyframe<A, T, Dur>>) -> &mut Self {
         let keyframe = keyframe.into();
-        if self.keyframes.last().is_none_or(|last| last <= &keyframe) {
-            self.keyframes.push(keyframe);
-        } else {
-            let index = self.insertion_index(keyframe.time);
-            self.keyframes.insert(index, keyframe);
-        }
+        let index = self.insertion_index(keyframe.time);
+        self.keyframes.insert(index, keyframe);
         self
     }
 

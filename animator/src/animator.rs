@@ -32,7 +32,7 @@ use crate::{
         Constant, ConstantJerkFixedAverageVelocity, ConstantJerkFixedMaxVelocity,
         ConstantTransitionPoint, Endpoint, InterpolationFunction, Triangle,
     },
-    position::{AtomPosition, InteractionRadius, Position},
+    position::{AtomPosition, Position, TOLERANCE},
     timeline::{Time, Timeline},
     to_float::ToFloat,
 };
@@ -62,7 +62,7 @@ impl AtomTimelines {
     /// Creates new AtomTimelines from the passed default values
     pub fn new(position: Position, overlay_color: Color, size: f32, shuttling: bool) -> Self {
         Self::with_position(
-            AtomPosition::interpolated([position.x.into(), position.y.into()]),
+            AtomPosition([position.x.into(), position.y.into()]),
             overlay_color,
             size,
             shuttling,
@@ -87,7 +87,7 @@ impl AtomTimelines {
 
     /// Gets the values of these timelines at the passed time
     pub fn get(&self, time: Time) -> (Position, Color, f32, bool) {
-        let [x, y] = self.position.get(time).xy;
+        let AtomPosition([x, y]) = self.position.get(time);
         let Overlay(color, size) = self.overlay.get(time);
         (
             Position {
@@ -194,7 +194,7 @@ impl Animator {
         let rz = overlay(&visual.operation.config.rz);
         let ry = overlay(&visual.operation.config.ry);
         let cz = overlay(&visual.operation.config.cz);
-        let radius = InteractionRadius::from(&architecture.distance.interaction);
+        let radius = architecture.distance.interaction.f64() + TOLERANCE;
         let mut gates = Vec::new();
         let mut duration_total = 0.0_f64;
 
@@ -213,11 +213,12 @@ impl Animator {
             for (instruction, duration) in group.instructions.into_iter().zip(durations) {
                 // Only variable groups allow instructions to finish before the group ends.
                 // Subtract from the rounded end so that the next instruction starts at rest.
-                let duration = if group.variable {
+                let finish = if group.variable {
                     start + duration
                 } else {
                     end
-                } - start;
+                };
+                let duration = finish - start;
                 let (id, position, transfer) = match instruction {
                     TimedInstruction::Load { id, position } => {
                         (id, position, Some((ConstantTransitionPoint::Start, true)))
@@ -235,7 +236,7 @@ impl Animator {
                         continue;
                     }
                     TimedInstruction::Cz { targets } => {
-                        gates.push((start, duration, targets, cz, Some(&radius)));
+                        gates.push((start, duration, targets, cz, Some(radius)));
                         continue;
                     }
                 };
@@ -554,7 +555,7 @@ fn get_duration(
         TimedInstruction::Move { position, id } => atoms[indices(id)].first().map_or(0., |atom| {
             let from = atom.timelines.position.get(start.into());
             ConstantJerkFixedMaxVelocity::move_duration(
-                from.distance(&(*position).into()),
+                from.distance((*position).into()),
                 architecture.movement.max_speed,
             )
         }),
@@ -571,13 +572,14 @@ fn targeted<'a, 'id>(
     mut atoms: &'a mut [Atom<'id>],
     targets: &'a [String],
     start: f64,
-    radius: Option<&InteractionRadius>,
+    radius: Option<f64>,
     architecture: &'a ArchitectureConfig,
     indices: impl Fn(&str) -> Range<usize>,
 ) -> impl Iterator<Item = &'a mut Atom<'id>> {
     let zones: Vec<_> = targets
         .iter()
         .filter_map(|id| architecture.zone.get(id))
+        .map(|zone| (zone.from.into(), zone.to.into()))
         .collect();
     if let ([], [id]) = (zones.as_slice(), targets) {
         atoms = &mut atoms[indices(id)];
@@ -588,7 +590,7 @@ fn targeted<'a, 'id>(
             return None;
         }
         let position = atom.timelines.position.get(start.into());
-        (named || zones.iter().any(|zone| position.in_zone(zone))).then_some(position)
+        (named || zones.iter().any(|&(from, to)| position.between(from, to))).then_some(position)
     };
     let cz = radius.map(|radius| {
         let mut in_zone: Vec<_> = atoms
@@ -600,30 +602,21 @@ fn targeted<'a, 'id>(
         let mut targeted = vec![false; atoms.len()];
         // Sweep along the longer axis so columns work as well as rows.
         let span = |axis: usize| {
-            let coords = in_zone.iter().map(|(_, p)| p.xy[axis]);
+            let coords = in_zone.iter().map(|(_, p)| p.0[axis]);
             Some(coords.clone().reduce(f64::max)? - coords.reduce(f64::min)?)
         };
         let axis = usize::from(span(1) > span(0));
-        in_zone.sort_unstable_by(|(_, a), (_, b)| a.xy[axis].total_cmp(&b.xy[axis]));
-        let mut first = 0;
-        for (i, (a, a_pos)) in in_zone.iter().enumerate() {
-            if targeted[*a] {
-                continue;
-            }
-            let window = radius.window(a_pos.xy[axis]);
-            let band = radius.window(a_pos.xy[1 - axis]);
-            while first < i && in_zone[first].1.xy[axis] < *window.start() {
-                first += 1;
-            }
-            if let Some((b, _)) = in_zone[first..]
+        in_zone.sort_unstable_by(|(_, a), (_, b)| a.0[axis].total_cmp(&b.0[axis]));
+        for (i, &(a, p)) in in_zone.iter().enumerate() {
+            // Checking later atoms is enough because each pair marks both atoms.
+            for &(b, q) in in_zone[i + 1..]
                 .iter()
-                .take_while(|(_, p)| p.xy[axis] <= *window.end())
-                .find(|(b, b_pos)| {
-                    a != b && band.contains(&b_pos.xy[1 - axis]) && radius.contains(a_pos, b_pos)
-                })
+                .take_while(|(_, q)| q.0[axis] - p.0[axis] <= radius)
             {
-                targeted[*a] = true;
-                targeted[*b] = true;
+                if p.distance(q) <= radius {
+                    targeted[a] = true;
+                    targeted[b] = true;
+                }
             }
         }
         targeted

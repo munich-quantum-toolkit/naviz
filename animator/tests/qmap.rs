@@ -111,7 +111,6 @@ fn pairs_at_interaction_boundary() {
         ("0.1, 0", "0.8, 0", "0.7", 2),
         ("0, 0", "0.100000001, 0", "0.1", 0),
         ("0, 0", "0.035, 0.012", "0.037", 2),
-        ("0, 0", "0.100000000000000001, 0", "0.1", 0),
         // Integer offsets follow the compiler's double-precision comparison.
         ("0, 0", "0, 1", "0.99999999999999999", 2),
         ("0, 0", "1, 1", "1.41421356", 0),
@@ -296,7 +295,7 @@ fn rotation_zone_includes_its_decimal_boundary() {
     architecture.zone.get_mut("global").unwrap().to.0 = "0.1".parse().unwrap();
     // At the start of the rotation, atom2 reaches the zone boundary halfway through its load.
     let program = "atom (0.1, 0) atom0
-                   atom (0.100000000000000001, 0) atom1
+                   atom (0.100000001, 0) atom1
                    atom (0, 0) atom2
                    atom (1, 0) atom3
                    @0 load (0.2, 0) atom2

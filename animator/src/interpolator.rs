@@ -399,17 +399,12 @@ impl InterpolationFunction<(), AtomPosition> for ConstantJerkFixedAverageVelocit
         &self,
         time: Time,
         (): (),
-        from: AtomPosition,
-        to: AtomPosition,
+        AtomPosition([x, y]): AtomPosition,
+        AtomPosition([to_x, to_y]): AtomPosition,
     ) -> AtomPosition {
         let u = time.0;
-        if u == 0. {
-            return from;
-        }
         let progress = u * u * (3. - 2. * u);
-        let [x, y] = from.xy;
-        let [to_x, to_y] = to.xy;
-        AtomPosition::interpolated([x + (to_x - x) * progress, y + (to_y - y) * progress])
+        AtomPosition([x + (to_x - x) * progress, y + (to_y - y) * progress])
     }
 }
 

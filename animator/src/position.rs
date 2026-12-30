@@ -1,90 +1,30 @@
 use std::ops::{Add, Mul};
 
 use crate::to_float::ToFloat;
-use fraction::{DynaFraction, Fraction, One, Sign};
-use naviz_parser::config::{architecture::ZoneConfig, position::Position as Coordinates};
+use naviz_parser::config::position::Position as Coordinates;
 
-/// A position on an atom's path.
+/// How far outside a zone or the interaction radius an atom still counts as inside.
+///
+/// This absorbs rounding errors for atoms exactly on a decimal boundary.
+pub(crate) const TOLERANCE: f64 = 1e-10;
+
+/// A position on an atom's path, rounded to [f32] after interpolation.
 #[derive(Clone, Copy)]
-pub(crate) struct AtomPosition {
-    pub xy: [f64; 2],
-    /// The coordinates from the program, unless the atom is moving.
-    declared: Option<Coordinates>,
-}
+pub(crate) struct AtomPosition(pub [f64; 2]);
 
 impl From<Coordinates> for AtomPosition {
-    fn from(declared: Coordinates) -> Self {
-        Self {
-            xy: [declared.0.f64(), declared.1.f64()],
-            declared: Some(declared),
-        }
+    fn from((x, y): Coordinates) -> Self {
+        Self([x.f64(), y.f64()])
     }
 }
 
 impl AtomPosition {
-    pub(crate) fn interpolated(xy: [f64; 2]) -> Self {
-        Self { xy, declared: None }
+    pub(crate) fn distance(self, other: Self) -> f64 {
+        (self.0[0] - other.0[0]).hypot(self.0[1] - other.0[1])
     }
 
-    pub(crate) fn distance(&self, other: &Self) -> f64 {
-        (self.xy[0] - other.xy[0]).hypot(self.xy[1] - other.xy[1])
-    }
-
-    /// The coordinates for comparisons with zone boundaries and the interaction radius.
-    ///
-    /// Rounding a moving atom to 1e-9 absorbs floating-point errors at decimal boundaries.
-    fn exact(&self) -> Coordinates {
-        self.declared.unwrap_or_else(|| {
-            // shortcut: saturates beyond 9.2e9, use wider fractions if programs move atoms there
-            let [x, y] = self
-                .xy
-                .map(|v| Fraction::from((v * 1e9).round() as i64) / Fraction::from(1_000_000_000));
-            (x, y)
-        })
-    }
-
-    pub(crate) fn in_zone(&self, zone: &ZoneConfig) -> bool {
-        let (x, y) = self.exact();
-        zone.from.0 <= x && x <= zone.to.0 && zone.from.1 <= y && y <= zone.to.1
-    }
-}
-
-// Input coordinates fit in u64 fractions. Their differences and squares can need larger integers.
-type Exact = DynaFraction<u64>;
-
-pub(crate) struct InteractionRadius {
-    value: f64,
-    squared: Exact,
-}
-
-impl From<&Exact> for InteractionRadius {
-    fn from(radius: &Exact) -> Self {
-        Self {
-            value: match radius {
-                Exact::Rational(Sign::Plus, _) => radius.f64(),
-                _ => f64::NAN,
-            },
-            squared: radius * radius,
-        }
-    }
-}
-
-impl InteractionRadius {
-    pub(crate) fn contains(&self, a: &AtomPosition, b: &AtomPosition) -> bool {
-        let (a, b) = (a.exact(), b.exact());
-        let dx = Exact::from_fraction(a.0) - Exact::from_fraction(b.0);
-        let dy = Exact::from_fraction(a.1) - Exact::from_fraction(b.1);
-        // MQT QMAP computes its radius from integer trap offsets with double-precision hypot.
-        if dx.denom().is_some_and(One::is_one) && dy.denom().is_some_and(One::is_one) {
-            return dx.f64().hypot(dy.f64()) <= self.value;
-        }
-        self.value >= 0. && &dx * &dx + &dy * &dy <= self.squared
-    }
-
-    pub(crate) fn window(&self, center: f64) -> std::ops::RangeInclusive<f64> {
-        // Round both inputs outwards. Only the exact check can reject a boundary pair.
-        let width = self.value.next_up();
-        (center.next_down() - width)..=(center.next_up() + width)
+    pub(crate) fn between(self, from: Self, to: Self) -> bool {
+        (0..2).all(|i| from.0[i] - TOLERANCE <= self.0[i] && self.0[i] <= to.0[i] + TOLERANCE)
     }
 }
 
