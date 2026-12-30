@@ -624,7 +624,7 @@ fn targeted<'a, 'id>(
                     first += 1;
                 } else if gap > window {
                     break;
-                } else if a != b && p.within_radius(q, radius) {
+                } else if a != b && p.within_radius(q, radius, tolerance) {
                     targeted[a] = true;
                     targeted[b] = true;
                     break;
