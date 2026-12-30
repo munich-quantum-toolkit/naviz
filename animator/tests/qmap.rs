@@ -240,6 +240,42 @@ fn cz_during_decimal_move() {
 }
 
 #[test]
+fn delaying_a_move_preserves_cz_targets() {
+    // At speed 30 the atom reaches the interaction radius halfway through the 0.6 us move.
+    let architecture = architecture();
+    let style = style();
+    for start in [0, 32_768, 1_000_000] {
+        for (offset, targets) in [("299", 2), ("300", 2), ("301", 0)] {
+            let program = format!(
+                "atom (0, 0) atom0
+                 atom (4, 0) atom1
+                 @{start} move (16, 0) atom1
+                 @{start}.{offset} cz global"
+            );
+            let animator = animate(&architecture, &program, style.clone());
+            assert_eq!(
+                target_count(&animator, f64::from(start) + 0.8, &style),
+                targets,
+                "{program}"
+            );
+        }
+    }
+}
+
+#[test]
+fn cz_after_successive_decimal_moves() {
+    // Each round trip takes 0.2 us. The last move reaches the boundary at 160.2 us.
+    let program = format!(
+        "atom (0, 0) atom0\natom (6, 0) atom1\n{}@+ move (14, 0) atom1\n@160.2 cz global",
+        "@+ move (8, 0) atom1\n@+ move (6, 0) atom1\n".repeat(800)
+    );
+    let style = style();
+    let animator = animate(&architecture(), &program, style.clone());
+    assert_eq!(target_count(&animator, 160.7, &style), 2);
+    assert_eq!(animator.duration(), 161.2);
+}
+
+#[test]
 fn cz_includes_named_atoms_outside_the_zone() {
     // At the midpoint of the load, atom1 is exactly 10 units from atom0 in zone_cz0.
     let program = "atom (12, 30) atom0

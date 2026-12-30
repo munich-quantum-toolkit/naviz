@@ -15,6 +15,20 @@ use crate::interpolator::InterpolationFunction;
 
 pub type Time = OrderedFloat<f64>;
 
+/// Adds decimal times in millionths of a time unit (picoseconds for MQT QMAP).
+/// Falls back to ordinary addition if scaling would round either operand or the sum.
+pub(crate) fn add_time(a: f64, b: f64) -> f64 {
+    const SCALE: f64 = 1e6;
+    const LIMIT: f64 = (1u64 << f64::MANTISSA_DIGITS) as f64;
+    let x = (a * SCALE).round();
+    let y = (b * SCALE).round();
+    if x / SCALE == a && y / SCALE == b && x.abs() + y.abs() < LIMIT {
+        (x + y) / SCALE
+    } else {
+        a + b
+    }
+}
+
 // Something which can represent a duration
 pub trait Duration {
     /// Convert this duration to [f64]
@@ -196,6 +210,18 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
 
     /// Gets the interpolated value at the passed time.
     pub fn get(&self, time: Time) -> T {
+        self.sample(time, |start, duration| (time - start) / duration)
+    }
+
+    /// Samples at an instruction boundary using the same arithmetic as the scheduler.
+    pub(crate) fn at_instruction(&self, time: f64) -> T {
+        self.sample(time.into(), |start, duration| {
+            let end = start.0 + duration.0;
+            (add_time(time, -start.0) / add_time(end, -start.0)).into()
+        })
+    }
+
+    fn sample(&self, time: Time, progress: impl FnOnce(Time, Time) -> Time) -> T {
         let i = self.insertion_index(time);
         let Some((keyframe, earlier)) = self.keyframes[..i].split_last() else {
             return self.default;
@@ -210,7 +236,7 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
             return I::ENDPOINT.get(from, keyframe.value);
         }
         self.interpolation_function.interpolate(
-            elapsed / duration,
+            progress(keyframe.time, duration),
             keyframe.argument,
             from,
             keyframe.value,

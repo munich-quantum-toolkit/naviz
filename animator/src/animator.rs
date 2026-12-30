@@ -33,7 +33,7 @@ use crate::{
         ConstantTransitionPoint, Endpoint, InterpolationFunction, Triangle,
     },
     position::{AtomPosition, Position, TOLERANCE},
-    timeline::{Time, Timeline},
+    timeline::{add_time, Time, Timeline},
     to_float::ToFloat,
 };
 
@@ -207,14 +207,14 @@ impl Animator {
                 .iter()
                 .map(|i| get_duration(i, &atoms, architecture, start, indices))
                 .collect();
-            let end = start + durations.iter().copied().fold(0., f64::max);
+            let end = add_time(start, durations.iter().copied().fold(0., f64::max));
             duration_total = duration_total.max(end);
 
             for (instruction, duration) in group.instructions.into_iter().zip(durations) {
                 // Only variable groups allow instructions to finish before the group ends.
                 // Subtract from the rounded end so that the next instruction starts at rest.
                 let finish = if group.variable {
-                    start + duration
+                    add_time(start, duration)
                 } else {
                     end
                 };
@@ -254,7 +254,8 @@ impl Animator {
             }
 
             if let Some((from_start, offset, _)) = relative.front() {
-                let next = if *from_start { start } else { end } + offset.f64();
+                let base = if *from_start { start } else { end };
+                let next = add_time(base, offset.f64());
                 let idx = pending.partition_point(|(time, _)| *time < next);
                 pending.insert(idx, (next, relative));
             }
@@ -553,7 +554,7 @@ fn get_duration(
         TimedInstruction::Load { .. } => architecture.time.load,
         TimedInstruction::Store { .. } => architecture.time.store,
         TimedInstruction::Move { position, id } => atoms[indices(id)].first().map_or(0., |atom| {
-            let from = atom.timelines.position.get(start.into());
+            let from = atom.timelines.position.at_instruction(start);
             ConstantJerkFixedMaxVelocity::move_duration(
                 from.distance((*position).into()),
                 architecture.movement.max_speed,
@@ -589,7 +590,7 @@ fn targeted<'a, 'id>(
         if !named && zones.is_empty() {
             return None;
         }
-        let position = atom.timelines.position.get(start.into());
+        let position = atom.timelines.position.at_instruction(start);
         (named || zones.iter().any(|&(from, to)| position.between(from, to))).then_some(position)
     };
     let cz = radius.map(|radius| {
