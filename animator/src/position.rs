@@ -1,167 +1,56 @@
 use std::ops::{Add, Mul};
 
-use crate::{
-    exact::{decimal, Exact},
-    interpolator::ConstantJerkFixedAverageVelocity,
-    to_float::ToFloat,
-};
-use fraction::{One, Sign, Zero};
+use crate::to_float::ToFloat;
+use fraction::{DynaFraction, Fraction, One, Sign};
 use naviz_parser::config::{architecture::ZoneConfig, position::Position as Coordinates};
 
-/// A playback position, rounded to [f32] after interpolation.
+/// A position on an atom's path.
 #[derive(Clone, Copy)]
-pub(crate) struct AtomPosition(pub f64, pub f64);
+pub(crate) struct AtomPosition {
+    pub xy: [f64; 2],
+    /// The coordinates from the program, unless the atom is moving.
+    declared: Option<Coordinates>,
+}
 
 impl From<Coordinates> for AtomPosition {
-    fn from((x, y): Coordinates) -> Self {
-        Self(x.f64(), y.f64())
-    }
-}
-
-struct Move {
-    start: Exact,
-    end: Exact,
-    to: Coordinates,
-}
-
-/// An atom's motion before rounding times and positions for playback.
-pub(crate) struct Motion {
-    initial: Coordinates,
-    moves: Vec<Move>,
-}
-
-impl Motion {
-    /// Starts a motion history at `initial`.
-    pub(crate) fn new(initial: Coordinates) -> Self {
+    fn from(declared: Coordinates) -> Self {
         Self {
-            initial,
-            moves: Vec::new(),
+            xy: [declared.0.f64(), declared.1.f64()],
+            declared: Some(declared),
         }
-    }
-
-    /// Returns the index after all moves that start at or before `time`.
-    fn insertion_index(&self, time: &Exact) -> usize {
-        if self.moves.last().is_none_or(|m| &m.start <= time) {
-            self.moves.len()
-        } else {
-            self.moves.partition_point(|m| &m.start <= time)
-        }
-    }
-
-    /// Inserts a move in order of its start time.
-    pub(crate) fn add(&mut self, start: Exact, end: Exact, to: Coordinates) {
-        let i = self.insertion_index(&start);
-        self.moves.insert(i, Move { start, end, to });
-    }
-
-    /// Returns the last declared position and the move in progress, if any.
-    fn segment(&self, time: &Exact) -> (Coordinates, Option<&Move>) {
-        let i = self.insertion_index(time);
-        let Some((current, earlier)) = self.moves[..i].split_last() else {
-            return (self.initial, None);
-        };
-        if time >= &current.end {
-            return (current.to, None);
-        }
-        let from = earlier.last().map_or(self.initial, |m| m.to);
-        (from, (time > &current.start).then_some(current))
-    }
-
-    /// Returns the atom's position at `time`.
-    pub(crate) fn position_at(&self, time: &Exact) -> ScheduledPosition {
-        let (from, active) = self.segment(time);
-        ScheduledPosition::at(from, active, time)
-    }
-
-    /// Returns the position at `time` if it lies in one of the zones.
-    pub(crate) fn position_in_zones(
-        &self,
-        time: &Exact,
-        zones: &[&ZoneConfig],
-    ) -> Option<ScheduledPosition> {
-        if zones.is_empty() {
-            return None;
-        }
-        let (from, active) = self.segment(time);
-        // Reject resting atoms outside the zones before widening their coordinates.
-        if active.is_none() {
-            let (x, y) = from;
-            return zones
-                .iter()
-                .any(|z| z.from.0 <= x && x <= z.to.0 && z.from.1 <= y && y <= z.to.1)
-                .then(|| ScheduledPosition::at(from, None, time));
-        }
-        let position = ScheduledPosition::at(from, active, time);
-        zones
-            .iter()
-            .any(|zone| position.in_zone(zone))
-            .then_some(position)
-    }
-
-    /// Gets the distance to `destination` for a move starting at `time`.
-    pub(crate) fn distance_at(&self, time: &Exact, destination: Coordinates) -> Exact {
-        let (from, active) = self.segment(time);
-        let ScheduledPosition(x, y) = ScheduledPosition::at(from, active, time);
-        let dx = Exact::from_fraction(destination.0) - x;
-        let dy = Exact::from_fraction(destination.1) - y;
-        // A single-axis displacement between declared positions is exact.
-        if active.is_none() {
-            if dx.is_zero() {
-                return dy.abs();
-            }
-            if dy.is_zero() {
-                return dx.abs();
-            }
-        }
-        // Diagonals can have irrational lengths. Repeated interruptions cube the denominator.
-        decimal(dx.f64().hypot(dy.f64()))
     }
 }
 
-/// An atom's position at the start of an instruction.
-pub(crate) struct ScheduledPosition(Exact, Exact);
-
-impl ScheduledPosition {
-    fn at(from: Coordinates, active: Option<&Move>, time: &Exact) -> Self {
-        let Some(current) = active else {
-            return Self(Exact::from_fraction(from.0), Exact::from_fraction(from.1));
-        };
-        let elapsed = time - &current.start;
-        let progress =
-            ConstantJerkFixedAverageVelocity::progress(elapsed / (&current.end - &current.start));
-        let interpolate = |a, b| {
-            let a = Exact::from_fraction(a);
-            let delta = &Exact::from_fraction(b) - &a;
-            a + &delta * &progress
-        };
-        Self(
-            interpolate(from.0, current.to.0),
-            interpolate(from.1, current.to.1),
-        )
+impl AtomPosition {
+    pub(crate) fn interpolated(xy: [f64; 2]) -> Self {
+        Self { xy, declared: None }
     }
 
-    pub(crate) fn coordinates(&self) -> [f64; 2] {
-        [self.0.f64(), self.1.f64()]
+    pub(crate) fn distance(&self, other: &Self) -> f64 {
+        (self.xy[0] - other.xy[0]).hypot(self.xy[1] - other.xy[1])
     }
 
-    pub(crate) fn within_radius(&self, other: &Self, radius: &InteractionRadius) -> bool {
-        let dx = &self.0 - &other.0;
-        let dy = &self.1 - &other.1;
-        // MQT QMAP computes its radius from integer trap offsets with double-precision hypot.
-        if dx.denom().is_some_and(One::is_one) && dy.denom().is_some_and(One::is_one) {
-            return dx.f64().hypot(dy.f64()) <= radius.value;
-        }
-        radius.value >= 0. && &dx * &dx + &dy * &dy <= radius.squared
+    /// The coordinates for comparisons with zone boundaries and the interaction radius.
+    ///
+    /// Rounding a moving atom to 1e-9 absorbs floating-point errors at decimal boundaries.
+    fn exact(&self) -> Coordinates {
+        self.declared.unwrap_or_else(|| {
+            // shortcut: saturates beyond 9.2e9, use wider fractions if programs move atoms there
+            let [x, y] = self
+                .xy
+                .map(|v| Fraction::from((v * 1e9).round() as i64) / Fraction::from(1_000_000_000));
+            (x, y)
+        })
     }
 
-    fn in_zone(&self, zone: &ZoneConfig) -> bool {
-        let exact = Exact::from_fraction;
-        self.0 >= exact(zone.from.0)
-            && self.1 >= exact(zone.from.1)
-            && self.0 <= exact(zone.to.0)
-            && self.1 <= exact(zone.to.1)
+    pub(crate) fn in_zone(&self, zone: &ZoneConfig) -> bool {
+        let (x, y) = self.exact();
+        zone.from.0 <= x && x <= zone.to.0 && zone.from.1 <= y && y <= zone.to.1
     }
 }
+
+// Input coordinates fit in u64 fractions. Their differences and squares can need larger integers.
+type Exact = DynaFraction<u64>;
 
 pub(crate) struct InteractionRadius {
     value: f64,
@@ -181,6 +70,17 @@ impl From<&Exact> for InteractionRadius {
 }
 
 impl InteractionRadius {
+    pub(crate) fn contains(&self, a: &AtomPosition, b: &AtomPosition) -> bool {
+        let (a, b) = (a.exact(), b.exact());
+        let dx = Exact::from_fraction(a.0) - Exact::from_fraction(b.0);
+        let dy = Exact::from_fraction(a.1) - Exact::from_fraction(b.1);
+        // MQT QMAP computes its radius from integer trap offsets with double-precision hypot.
+        if dx.denom().is_some_and(One::is_one) && dy.denom().is_some_and(One::is_one) {
+            return dx.f64().hypot(dy.f64()) <= self.value;
+        }
+        self.value >= 0. && &dx * &dx + &dy * &dy <= self.squared
+    }
+
     pub(crate) fn window(&self, center: f64) -> std::ops::RangeInclusive<f64> {
         // Round both inputs outwards. Only the exact check can reject a boundary pair.
         let width = self.value.next_up();

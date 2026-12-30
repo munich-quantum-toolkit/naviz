@@ -168,7 +168,7 @@ impl AnimatorAdapter {
         self.animator.as_ref().map(|animator| AnimatorState {
             update_full: self.update_full,
             config: animator.config(),
-            state: animator.state((self.progress_bar.animation_time() as f32).into()),
+            state: animator.state(self.progress_bar.animation_time().into()),
             background: animator.background(),
             force_zen: self.force_zen,
         })

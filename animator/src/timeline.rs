@@ -13,22 +13,22 @@ use ordered_float::OrderedFloat;
 
 use crate::interpolator::InterpolationFunction;
 
-pub type Time = OrderedFloat<f32>;
+pub type Time = OrderedFloat<f64>;
 
 // Something which can represent a duration
 pub trait Duration {
-    /// Convert this duration to [f32]
-    fn as_f32(&self) -> f32;
+    /// Convert this duration to [f64]
+    fn as_f64(&self) -> f64;
 }
 
-impl Duration for f32 {
-    fn as_f32(&self) -> f32 {
+impl Duration for f64 {
+    fn as_f64(&self) -> f64 {
         *self
     }
 }
 
 impl Duration for () {
-    fn as_f32(&self) -> f32 {
+    fn as_f64(&self) -> f64 {
         0.
     }
 }
@@ -54,8 +54,8 @@ impl<A, T, Dur: Duration> Keyframe<A, T, Dur> {
     }
 
     /// The duration this keyframe will interpolate for
-    pub fn duration(&self) -> f32 {
-        self.duration.as_f32()
+    pub fn duration(&self) -> f64 {
+        self.duration.as_f64()
     }
 
     /// The value this keyframe will interpolate to
@@ -100,8 +100,8 @@ impl<T> From<(Time, T)> for Keyframe<(), T, ()> {
     }
 }
 
-impl<T> From<(f32, T)> for Keyframe<(), T, ()> {
-    fn from((time, value): (f32, T)) -> Self {
+impl<T> From<(f64, T)> for Keyframe<(), T, ()> {
+    fn from((time, value): (f64, T)) -> Self {
         Self::from((OrderedFloat::from(time), value))
     }
 }
@@ -117,8 +117,8 @@ impl<T, Dur: Duration> From<(Time, Dur, T)> for Keyframe<(), T, Dur> {
     }
 }
 
-impl<T, Dur: Duration> From<(f32, Dur, T)> for Keyframe<(), T, Dur> {
-    fn from((time, duration, value): (f32, Dur, T)) -> Self {
+impl<T, Dur: Duration> From<(f64, Dur, T)> for Keyframe<(), T, Dur> {
+    fn from((time, duration, value): (f64, Dur, T)) -> Self {
         Self::from((OrderedFloat::from(time), duration, value))
     }
 }
@@ -134,8 +134,8 @@ impl<A, T, Dur: Duration> From<(Time, Dur, A, T)> for Keyframe<A, T, Dur> {
     }
 }
 
-impl<A, T, Dur: Duration> From<(f32, Dur, A, T)> for Keyframe<A, T, Dur> {
-    fn from((time, duration, argument, value): (f32, Dur, A, T)) -> Self {
+impl<A, T, Dur: Duration> From<(f64, Dur, A, T)> for Keyframe<A, T, Dur> {
+    fn from((time, duration, argument, value): (f64, Dur, A, T)) -> Self {
         Self::from((OrderedFloat::from(time), duration, argument, value))
     }
 }
@@ -205,7 +205,7 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
             .map(|k| I::ENDPOINT.get(self.default, k.value))
             .unwrap_or(self.default);
         let elapsed = time - keyframe.time;
-        let duration = keyframe.duration.as_f32().into();
+        let duration = keyframe.duration.as_f64().into();
         if elapsed >= duration {
             return I::ENDPOINT.get(from, keyframe.value);
         }

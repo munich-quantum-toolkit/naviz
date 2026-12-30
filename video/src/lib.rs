@@ -131,10 +131,10 @@ impl VideoExport {
     }
 
     /// Gets the frame times for the duration of the [Animator] and the set `fps`.
-    fn get_frame_times(&self) -> impl Iterator<Item = f32> {
+    fn get_frame_times(&self) -> impl Iterator<Item = f64> {
         let frame_count = (self.animator.duration() * f64::from(self.fps)).ceil() as u64;
-        let fps = self.fps;
-        (0..=frame_count).map(move |i| i as f32 * (1. / fps as f32))
+        let fps = f64::from(self.fps);
+        (0..=frame_count).map(move |i| i as f64 / fps)
     }
 
     /// Exports a video the the specified `target`-path using system-installed `ffmpeg`
@@ -191,7 +191,7 @@ impl VideoExport {
                 .expect("Failed to send frame to ffmpeg");
             drop(frame);
             self.output_buffer.unmap();
-            let _ = progress.send(VideoProgress::Render(time, duration));
+            let _ = progress.send(VideoProgress::Render(time as f32, duration));
         });
         ffmpeg_input
             .flush()
@@ -205,7 +205,7 @@ impl VideoExport {
     }
 
     /// Updates the [Renderer] to have the state of the [Animator] at the passed `time`
-    fn set_time(&mut self, time: f32) {
+    fn set_time(&mut self, time: f64) {
         self.renderer.update(
             &mut (&self.device, &self.queue),
             &self.device,

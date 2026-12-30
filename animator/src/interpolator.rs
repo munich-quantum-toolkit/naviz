@@ -3,9 +3,8 @@
 use std::ops::{Add, Mul};
 
 use crate::{
-    exact::{decimal, Exact},
     position::{AtomPosition, Position},
-    timeline::{Duration, Time},
+    timeline::Time,
 };
 
 /// The endpoint of an interpolation function
@@ -103,7 +102,7 @@ impl<T> InterpolationFunction<Time, T> for Constant {
 pub struct Linear();
 impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> for Linear {
     fn interpolate(&self, fraction: Time, _argument: (), from: T, to: T) -> T {
-        let fraction = fraction.0;
+        let fraction = fraction.0 as f32;
         from * (1. - fraction) + to * fraction
     }
 }
@@ -119,7 +118,7 @@ impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> f
     const ENDPOINT: Endpoint = Endpoint::FROM;
 
     fn interpolate(&self, fraction: Time, _argument: (), from: T, to: T) -> T {
-        let mut fraction = fraction.0;
+        let mut fraction = fraction.0 as f32;
         fraction *= 2.;
         if fraction >= 1. {
             fraction = 1. - (fraction - 1.);
@@ -137,7 +136,7 @@ impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> f
 pub struct Cubic();
 impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> for Cubic {
     fn interpolate(&self, fraction: Time, _argument: (), from: T, to: T) -> T {
-        let fraction = fraction.as_f32();
+        let fraction = fraction.0 as f32;
 
         let fraction_cubic = if fraction < 0.5 {
             4. * fraction.powi(3)
@@ -145,7 +144,7 @@ impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> f
             1. - (-2. * fraction + 2.).powi(3) / 2.
         };
 
-        Linear().interpolate(fraction_cubic.into(), (), from, to)
+        Linear().interpolate(f64::from(fraction_cubic).into(), (), from, to)
     }
 }
 
@@ -229,7 +228,7 @@ impl<A: Copy, T: ConstantJerkImpl<A>> InterpolationFunction<A, f32> for T {
         let v0 = self.v0(argument, from, to);
         let s0 = self.s0(argument, from, to);
         let t_total = self.t_total(argument, from, to);
-        let t = (fraction.0 - 0.5) * t_total;
+        let t = (fraction.0 as f32 - 0.5) * t_total;
         -j0 / 6. * t.powi(3) + v0 * t + s0
     }
 }
@@ -279,11 +278,11 @@ pub struct MaxVelocity(pub f32);
 pub struct ConstantJerkFixedMaxVelocity();
 
 impl ConstantJerkFixedMaxVelocity {
-    /// Returns the time per unit distance for a move with the given maximum speed.
+    /// The duration of a move over `distance`.
     ///
-    /// With constant jerk, the average speed is two thirds of the maximum.
-    pub(crate) fn time_per_distance(max_velocity: f64) -> Exact {
-        Exact::new(3u64, 2u64) / decimal(max_velocity)
+    /// With constant jerk, the average velocity is two thirds of the maximum.
+    pub(crate) fn move_duration(distance: f64, max_velocity: f64) -> f64 {
+        1.5 * distance / max_velocity
     }
 
     pub fn new_fixed(max_velocity: MaxVelocity) -> FixedArgument<MaxVelocity, Self> {
@@ -329,11 +328,6 @@ impl AverageVelocity {
 pub struct ConstantJerkFixedAverageVelocity();
 
 impl ConstantJerkFixedAverageVelocity {
-    /// Returns the fraction of the path covered at normalized time `u`.
-    pub(crate) fn progress(u: Exact) -> Exact {
-        &u * &u * (Exact::from(3) - &u * Exact::from(2))
-    }
-
     pub fn new_fixed(average_velocity: AverageVelocity) -> FixedArgument<AverageVelocity, Self> {
         FixedArgument {
             argument: average_velocity,
@@ -405,12 +399,17 @@ impl InterpolationFunction<(), AtomPosition> for ConstantJerkFixedAverageVelocit
         &self,
         time: Time,
         (): (),
-        AtomPosition(x, y): AtomPosition,
-        AtomPosition(to_x, to_y): AtomPosition,
+        from: AtomPosition,
+        to: AtomPosition,
     ) -> AtomPosition {
-        let u = f64::from(time.0);
+        let u = time.0;
+        if u == 0. {
+            return from;
+        }
         let progress = u * u * (3. - 2. * u);
-        AtomPosition(x + (to_x - x) * progress, y + (to_y - y) * progress)
+        let [x, y] = from.xy;
+        let [to_x, to_y] = to.xy;
+        AtomPosition::interpolated([x + (to_x - x) * progress, y + (to_y - y) * progress])
     }
 }
 
@@ -504,9 +503,9 @@ impl<A: Copy, I: InterpolationFunction<A, f32> + DurationCalculable<A, f32>>
 
         // Rescale the shorter times fraction (and clamp to 1)
         let (fx, fy) = if tx < ty {
-            ((fraction * ty / tx).min((1.).into()), fraction)
+            ((fraction * f64::from(ty / tx)).min((1.).into()), fraction)
         } else {
-            (fraction, (fraction * tx / ty).min((1.).into()))
+            (fraction, (fraction * f64::from(tx / ty)).min((1.).into()))
         };
 
         // Interpolate components

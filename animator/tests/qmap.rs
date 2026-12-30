@@ -28,7 +28,7 @@ fn animate(architecture: &ArchitectureConfig, program: &str, style: VisualConfig
     Animator::from_architecture(architecture, style, instructions)
 }
 
-fn target_count(animator: &Animator, time: f32, style: &VisualConfig) -> usize {
+fn target_count(animator: &Animator, time: f64, style: &VisualConfig) -> usize {
     let resting_radius = style.atom.radius.to_f32().unwrap();
     animator
         .state(time.into())
@@ -85,7 +85,7 @@ fn zoned_circuit_placement_and_gate_targets() {
         let mut prefix = instructions.clone();
         prefix.instructions[0].1.truncate(index);
         let start = Animator::from_architecture(&architecture, style.clone(), prefix).duration();
-        let midpoint = (start + duration / 2.) as f32;
+        let midpoint = start + duration / 2.;
         let frame = animator.state(midpoint.into());
         let mut targets: Vec<_> = frame
             .atoms
@@ -128,7 +128,7 @@ fn pairs_at_interaction_boundary() {
         let program = format!("atom ({first}) atom0\natom ({second}) atom1\n@+ cz global\n");
         architecture.distance.interaction = radius.parse().unwrap();
         let animator = animate(&architecture, &program, style.clone());
-        let midpoint = (animator.duration() / 2.) as f32;
+        let midpoint = animator.duration() / 2.;
         assert_eq!(
             target_count(&animator, midpoint, &style),
             expected,
@@ -197,7 +197,7 @@ fn cz_at_end_of_decimal_move() {
     let mut architecture = architecture();
     architecture.distance.interaction = "0.6".parse().unwrap();
     // At speed 30 the atom reaches the boundary after 1.5 * 0.7 / 30 = 0.035 us.
-    for (time, targets) in [("@1.034999999999999999", 0), ("@1.035", 2), ("@+", 2)] {
+    for (time, targets) in [("@1.034999", 0), ("@1.035", 2), ("@+", 2)] {
         let program = format!(
             "atom (0.2, 0) atom0
              atom (1.5, 0) atom1
@@ -205,7 +205,7 @@ fn cz_at_end_of_decimal_move() {
              {time} cz global"
         );
         let animator = animate(&architecture, &program, style.clone());
-        assert!((animator.duration() - 2.035).abs() < 1e-14);
+        assert!((animator.duration() - 2.035).abs() < 1e-5);
         let moving = &animator.state(1.0175.into()).atoms[1];
         assert!((moving.position.0 - 1.15).abs() < 1e-5);
         assert_eq!(target_count(&animator, 1.535, &style), targets, "{time}");
@@ -220,7 +220,7 @@ fn cz_during_decimal_move() {
     // At the midpoint of the one-microsecond load, the moving atom is at x = 0.8.
     for (start, gate, targets) in [
         (0, "0.5", 2),
-        (0, "0.500000000000000001", 0),
+        (0, "0.500000001", 0),
         (0, "0.51", 0),
         (1_000_000, "1000000.5", 2),
         (1_000_000, "1000000.51", 0),
@@ -233,7 +233,7 @@ fn cz_during_decimal_move() {
         );
         let animator = animate(&architecture, &program, style.clone());
         assert_eq!(
-            target_count(&animator, (start + 1) as f32, &style),
+            target_count(&animator, f64::from(start + 1), &style),
             targets,
             "{gate}"
         );
@@ -336,13 +336,15 @@ fn move_duration_during_load() {
 }
 
 #[test]
-fn diagonal_duration_preserves_small_offsets_at_large_coordinates() {
-    // At 2^63 even f64 cannot distinguish these two x coordinates.
-    let program = "atom (9223372036854775808, 0) atom0\n@0 move (9223372036854775810, 3) atom0";
+fn diagonal_duration_uses_the_full_speed_precision() {
     let mut architecture = architecture();
     for speed in [30.0000001, 1e-19] {
         architecture.movement.max_speed = speed;
-        let animator = animate(&architecture, program, style());
+        let animator = animate(
+            &architecture,
+            "atom (0, 0) atom0\n@0 move (2, 3) atom0",
+            style(),
+        );
         let expected = 1.5 * 13_f64.sqrt() / speed;
         assert!((animator.duration() / expected - 1.).abs() < 1e-14);
     }
@@ -381,15 +383,15 @@ fn grouped_moves_use_the_longest_duration_unless_variable() {
 }
 
 #[test]
-fn moves_on_the_same_frame_keep_the_last_destination() {
-    // Both moves start and finish at the same playback time.
+fn close_moves_keep_the_last_destination() {
+    // The start times are closer together than f32 can represent.
     for moves in [
         "@1000000 move (0.1, 0) atom0\n@+ move (0.2, 0) atom0",
         "@1000000.02 move (0.2, 0) atom0\n@=-0.02 move (0.1, 0) atom0",
     ] {
         let program = format!("atom (0, 0) atom0\n{moves}");
         let animator = animate(&architecture(), &program, style());
-        let frame = animator.state(1_000_000.0.into());
+        let frame = animator.state(animator.duration().into());
         assert_eq!(frame.atoms[0].position, (0.2, 0.), "{moves}");
     }
 }

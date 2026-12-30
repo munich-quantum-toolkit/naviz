@@ -15,15 +15,17 @@ where
     }
 
     fn f64(&self) -> f64 {
-        if let Some(integer) = self.to_i64() {
-            return integer as f64;
-        }
         // Convert the ratio directly. Rounding its numerator and denominator
         // separately can move a CZ pair outside its interaction radius.
         let Self::Rational(sign, ratio) = self else {
             return self.to_f64().unwrap_or(f64::NAN);
         };
-        let value = ratio.to_f64().expect("a finite ratio fits in f64");
+        let exact = |integer: &T| integer.to_u64().filter(|n| *n <= 1 << 53);
+        let value = match (exact(ratio.numer()), exact(ratio.denom())) {
+            // Both convert without rounding, so the quotient is rounded only once.
+            (Some(numer), Some(denom)) => numer as f64 / denom as f64,
+            _ => ratio.to_f64().expect("a finite ratio fits in f64"),
+        };
         if sign.is_negative() {
             -value
         } else {
