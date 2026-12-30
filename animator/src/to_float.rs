@@ -1,4 +1,4 @@
-use fraction::{GenericFraction, Ratio, Sign, ToPrimitive};
+use fraction::{GenericFraction, Ratio, ToPrimitive};
 
 /// Convert exact coordinates and timing values for playback.
 pub(crate) trait ToFloat {
@@ -6,9 +6,8 @@ pub(crate) trait ToFloat {
     fn f64(&self) -> f64;
 }
 
-impl<T: Clone + fraction::Integer> ToFloat for GenericFraction<T>
+impl<T: Clone + fraction::Integer + ToPrimitive> ToFloat for GenericFraction<T>
 where
-    Self: ToPrimitive,
     Ratio<T>: ToPrimitive,
 {
     fn f32(&self) -> f32 {
@@ -19,10 +18,18 @@ where
         // Round the ratio once. Rounding the numerator and denominator separately
         // can put a pair of traps outside its interaction radius.
         match self {
-            Self::Rational(Sign::Plus, ratio) => ratio.to_f64(),
-            Self::Rational(Sign::Minus, ratio) => ratio.to_f64().map(|v| -v),
+            Self::Rational(sign, ratio) if !fits(ratio.numer()) || !fits(ratio.denom()) => ratio
+                .to_f64()
+                .map(|v| if sign.is_negative() { -v } else { v }),
             _ => self.to_f64(),
         }
         .unwrap_or(f64::NAN)
     }
+}
+
+/// Whether `integer` converts to [f64] without rounding.
+fn fits(integer: &impl ToPrimitive) -> bool {
+    integer
+        .to_u64()
+        .is_some_and(|n| n <= 1 << f64::MANTISSA_DIGITS)
 }
