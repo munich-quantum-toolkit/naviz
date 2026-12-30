@@ -131,7 +131,13 @@ fn pairs_at_interaction_boundary() {
             2,
         ),
     ] {
-        let program = format!("atom ({first}) atom0\natom ({second}) atom1\n@+ cz global\n");
+        // A distant atom must not affect the radius check for this pair.
+        let program = format!(
+            "atom ({first}) atom0
+             atom ({second}) atom1
+             atom (1000000, 0) atom2
+             @+ cz global"
+        );
         architecture.distance.interaction = radius.parse().unwrap();
         let animator = animate(&architecture, &program, style.clone());
         let midpoint = animator.duration() / 2.;

@@ -24,12 +24,16 @@ impl AtomPosition {
         (8. * f64::EPSILON * x.abs().max(y.abs())).max(1e-12)
     }
 
-    pub(crate) fn within_radius(self, other: Self, radius: f64, tolerance: f64) -> bool {
+    pub(crate) fn within_radius(self, other: Self, radius: f64) -> bool {
         let dx = self.0[0] - other.0[0];
         let dy = self.0[1] - other.0[1];
         // MQT QMAP compares integer trap offsets with the double-precision radius directly.
-        let integer = dx.fract() == 0. && dy.fract() == 0.;
-        dx.hypot(dy) <= if integer { radius } else { radius + tolerance }
+        let limit = if dx.fract() == 0. && dy.fract() == 0. {
+            radius
+        } else {
+            radius + self.tolerance().max(other.tolerance())
+        };
+        dx.abs() <= limit && dy.abs() <= limit && dx.hypot(dy) <= limit
     }
 
     pub(crate) fn between(self, from: Self, to: Self) -> bool {

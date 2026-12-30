@@ -607,6 +607,7 @@ fn targeted<'a, 'id>(
         };
         let axis = usize::from(span(1) > span(0));
         in_zone.sort_unstable_by(|(_, a), (_, b)| a.0[axis].total_cmp(&b.0[axis]));
+        // The widest tolerance bounds the search. Each pair uses its own tolerance.
         let tolerance = in_zone
             .iter()
             .map(|(_, p)| p.tolerance())
@@ -624,7 +625,7 @@ fn targeted<'a, 'id>(
                     first += 1;
                 } else if gap > window {
                     break;
-                } else if a != b && p.within_radius(q, radius, tolerance) {
+                } else if a != b && p.within_radius(q, radius) {
                     targeted[a] = true;
                     targeted[b] = true;
                     break;
