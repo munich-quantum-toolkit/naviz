@@ -197,20 +197,19 @@ impl Animator {
         let radius = architecture.distance.interaction.f64();
         let mut gates = Vec::new();
         let mut duration_total = 0.0_f64;
+        let mut durations = Vec::new();
 
         while let Some((start, mut relative)) = pending.pop_front() {
             let Some((_, _, group)) = relative.pop_front() else {
                 continue;
             };
-            let durations: Vec<_> = group
-                .instructions
-                .iter()
-                .map(|i| get_duration(i, &atoms, architecture, start, indices))
-                .collect();
+            for instr in &group.instructions {
+                durations.push(get_duration(instr, &atoms, architecture, start, indices));
+            }
             let end = add_time(start, durations.iter().copied().fold(0., f64::max));
             duration_total = duration_total.max(end);
 
-            for (instruction, duration) in group.instructions.into_iter().zip(durations) {
+            for (instruction, duration) in group.instructions.into_iter().zip(durations.drain(..)) {
                 // Only variable groups allow instructions to finish before the group ends.
                 // Subtract from the rounded end so that the next instruction starts at rest.
                 let finish = if group.variable {
@@ -613,15 +612,22 @@ fn targeted<'a, 'id>(
             .map(|(_, p)| p.tolerance())
             .fold(0., f64::max);
         let window = radius + tolerance;
-        for (i, &(a, p)) in in_zone.iter().enumerate() {
-            // Checking later atoms is enough because each pair marks both atoms.
-            for &(b, q) in in_zone[i + 1..]
-                .iter()
-                .take_while(|(_, q)| q.0[axis] - p.0[axis] <= window)
-            {
-                if p.within_radius(q, radius) {
+        let mut first = 0;
+        for &(a, p) in &in_zone {
+            if targeted[a] {
+                continue;
+            }
+            // An earlier atom with a partner can still be this atom's only neighbor.
+            for &(b, q) in &in_zone[first..] {
+                let gap = q.0[axis] - p.0[axis];
+                if gap < -window {
+                    first += 1;
+                } else if gap > window {
+                    break;
+                } else if a != b && p.within_radius(q, radius) {
                     targeted[a] = true;
                     targeted[b] = true;
+                    break;
                 }
             }
         }
