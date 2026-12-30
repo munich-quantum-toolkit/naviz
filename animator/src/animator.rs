@@ -33,7 +33,7 @@ use crate::{
         ConstantTransitionPoint, Endpoint, InterpolationFunction, Triangle,
     },
     position::{AtomPosition, Position},
-    timeline::{add_time, Time, Timeline},
+    timeline::{round_time, Time, Timeline},
     to_float::ToFloat,
 };
 
@@ -206,18 +206,18 @@ impl Animator {
             for instr in &group.instructions {
                 durations.push(get_duration(instr, &atoms, architecture, start, indices));
             }
-            let end = add_time(start, durations.iter().copied().fold(0., f64::max));
+            let end = round_time(start + durations.iter().copied().fold(0., f64::max));
             duration_total = duration_total.max(end);
 
             for (instruction, duration) in group.instructions.into_iter().zip(durations.drain(..)) {
                 // Only variable groups allow instructions to finish before the group ends.
                 // Subtract from the rounded end so that the next instruction starts at rest.
                 let finish = if group.variable {
-                    add_time(start, duration)
+                    round_time(start + duration)
                 } else {
                     end
                 };
-                let duration = finish - start;
+                let duration = round_time(finish - start);
                 let (id, position, transfer) = match instruction {
                     TimedInstruction::Load { id, position } => {
                         (id, position, Some((ConstantTransitionPoint::Start, true)))
@@ -254,7 +254,7 @@ impl Animator {
 
             if let Some((from_start, offset, _)) = relative.front() {
                 let base = if *from_start { start } else { end };
-                let next = add_time(base, offset.f64());
+                let next = round_time(base + offset.f64());
                 let idx = pending.partition_point(|(time, _)| *time < next);
                 pending.insert(idx, (next, relative));
             }
@@ -553,7 +553,7 @@ fn get_duration(
         TimedInstruction::Load { .. } => architecture.time.load,
         TimedInstruction::Store { .. } => architecture.time.store,
         TimedInstruction::Move { position, id } => atoms[indices(id)].first().map_or(0., |atom| {
-            let from = atom.timelines.position.at_instruction(start);
+            let from = atom.timelines.position.get(start.into());
             ConstantJerkFixedMaxVelocity::move_duration(
                 from.distance((*position).into()),
                 architecture.movement.max_speed,
@@ -589,7 +589,7 @@ fn targeted<'a, 'id>(
         if !named && zones.is_empty() {
             return None;
         }
-        let position = atom.timelines.position.at_instruction(start);
+        let position = atom.timelines.position.get(start.into());
         (named || zones.iter().any(|&(from, to)| position.between(from, to))).then_some(position)
     };
     let cz = radius.map(|radius| {

@@ -15,18 +15,9 @@ use crate::interpolator::InterpolationFunction;
 
 pub type Time = OrderedFloat<f64>;
 
-/// Adds decimal times in millionths of a time unit (picoseconds for MQT QMAP).
-/// Falls back to ordinary addition if scaling would round either operand or the sum.
-pub(crate) fn add_time(a: f64, b: f64) -> f64 {
-    const SCALE: f64 = 1e6;
-    const LIMIT: f64 = (1u64 << f64::MANTISSA_DIGITS) as f64;
-    let x = (a * SCALE).round();
-    let y = (b * SCALE).round();
-    if x / SCALE == a && y / SCALE == b && x.abs() + y.abs() < LIMIT {
-        (x + y) / SCALE
-    } else {
-        a + b
-    }
+/// Rounds to 1e-9 time units so that sums and differences of decimal times do not drift.
+pub(crate) fn round_time(time: f64) -> f64 {
+    (time * 1e9).round() / 1e9
 }
 
 // Something which can represent a duration
@@ -210,18 +201,6 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
 
     /// Gets the interpolated value at the passed time.
     pub fn get(&self, time: Time) -> T {
-        self.sample(time, |start, duration| (time - start) / duration)
-    }
-
-    /// Samples at an instruction boundary using the same arithmetic as the scheduler.
-    pub(crate) fn at_instruction(&self, time: f64) -> T {
-        self.sample(time.into(), |start, duration| {
-            let end = start.0 + duration.0;
-            (add_time(time, -start.0) / add_time(end, -start.0)).into()
-        })
-    }
-
-    fn sample(&self, time: Time, progress: impl FnOnce(Time, Time) -> Time) -> T {
         let i = self.insertion_index(time);
         let Some((keyframe, earlier)) = self.keyframes[..i].split_last() else {
             return self.default;
@@ -230,13 +209,13 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
             .last()
             .map(|k| I::ENDPOINT.get(self.default, k.value))
             .unwrap_or(self.default);
-        let elapsed = time - keyframe.time;
-        let duration = keyframe.duration.as_f64().into();
+        let elapsed = round_time(time.0 - keyframe.time.0);
+        let duration = keyframe.duration.as_f64();
         if elapsed >= duration {
             return I::ENDPOINT.get(from, keyframe.value);
         }
         self.interpolation_function.interpolate(
-            progress(keyframe.time, duration),
+            (elapsed / duration).into(),
             keyframe.argument,
             from,
             keyframe.value,
