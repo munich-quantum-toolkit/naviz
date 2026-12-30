@@ -32,7 +32,7 @@ use crate::{
         Constant, ConstantJerkFixedAverageVelocity, ConstantJerkFixedMaxVelocity,
         ConstantTransitionPoint, Endpoint, InterpolationFunction, Triangle,
     },
-    position::{AtomPosition, Position, TOLERANCE},
+    position::{AtomPosition, Position},
     timeline::{add_time, Time, Timeline},
     to_float::ToFloat,
 };
@@ -194,7 +194,7 @@ impl Animator {
         let rz = overlay(&visual.operation.config.rz);
         let ry = overlay(&visual.operation.config.ry);
         let cz = overlay(&visual.operation.config.cz);
-        let radius = architecture.distance.interaction.f64() + TOLERANCE;
+        let radius = architecture.distance.interaction.f64();
         let mut gates = Vec::new();
         let mut duration_total = 0.0_f64;
 
@@ -608,13 +608,18 @@ fn targeted<'a, 'id>(
         };
         let axis = usize::from(span(1) > span(0));
         in_zone.sort_unstable_by(|(_, a), (_, b)| a.0[axis].total_cmp(&b.0[axis]));
+        let tolerance = in_zone
+            .iter()
+            .map(|(_, p)| p.tolerance())
+            .fold(0., f64::max);
+        let window = radius + tolerance;
         for (i, &(a, p)) in in_zone.iter().enumerate() {
             // Checking later atoms is enough because each pair marks both atoms.
             for &(b, q) in in_zone[i + 1..]
                 .iter()
-                .take_while(|(_, q)| q.0[axis] - p.0[axis] <= radius)
+                .take_while(|(_, q)| q.0[axis] - p.0[axis] <= window)
             {
-                if p.distance(q) <= radius {
+                if p.within_radius(q, radius) {
                     targeted[a] = true;
                     targeted[b] = true;
                 }

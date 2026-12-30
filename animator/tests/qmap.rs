@@ -110,11 +110,13 @@ fn pairs_at_interaction_boundary() {
         // In floating point 0.1 + 0.7 falls just below 0.8.
         ("0.1, 0", "0.8, 0", "0.7", 2),
         ("0, 0", "0.100000001, 0", "0.1", 0),
+        ("16777216, 0", "16777216.1, 0", "0.1", 2),
         ("0, 0", "0.035, 0.012", "0.037", 2),
         // Integer offsets follow the compiler's double-precision comparison.
         ("0, 0", "0, 1", "0.99999999999999999", 2),
         ("0, 0", "1, 1", "1.41421356", 0),
         ("0, 0", "1, 1", "1.41421357", 2),
+        ("0, 0", "2, 3", "3.605551275463988", 0),
         ("0, 0", "2, 3", "3.605551275463989", 2),
         ("0, 0", "1, 5", "5.0990195135927845", 2),
         (
@@ -196,7 +198,7 @@ fn cz_at_end_of_decimal_move() {
     let mut architecture = architecture();
     architecture.distance.interaction = "0.6".parse().unwrap();
     // At speed 30 the atom reaches the boundary after 1.5 * 0.7 / 30 = 0.035 us.
-    for (time, targets) in [("@1.034999", 0), ("@1.035", 2), ("@+", 2)] {
+    for (time, targets) in [("@1.0349999", 0), ("@1.035", 2), ("@+", 2)] {
         let program = format!(
             "atom (0.2, 0) atom0
              atom (1.5, 0) atom1
@@ -351,12 +353,17 @@ fn rotation_during_move_includes_zone_boundary() {
     let mut architecture = architecture();
     architecture.zone.get_mut("global").unwrap().to.0 = "0.216".parse().unwrap();
     architecture.movement.max_speed = 1.5;
-    // At 30% of the move the atom is at x = 0.3² * (3 - 2 * 0.3).
-    let program = "atom (0, 0) atom0\n@0 move (1, 0) atom0\n@0.3 ry 0.5 global";
+    // At 0.3 us both atoms have covered 0.3² * (3 - 2 * 0.3) = 0.216 of their path.
+    // They reach the two zone boundaries at x = 0.216 and x = 0.
+    let program = "atom (0, 0) atom0
+                   atom (-23.76, 0) atom1
+                   @0 move (1, 0) atom0
+                   @0 load (86.24, 0) atom1
+                   @0.3 ry 0.5 global";
     let style = style();
     let animator = animate(&architecture, program, style.clone());
     assert!((animator.state(0.3.into()).atoms[0].position.0 - 0.216).abs() < 1e-6);
-    assert_eq!(target_count(&animator, 0.8, &style), 1);
+    assert_eq!(target_count(&animator, 0.8, &style), 2);
 }
 
 #[test]
