@@ -18,7 +18,7 @@ where
         // Round the ratio once. Rounding the numerator and denominator separately
         // can put a pair of traps outside its interaction radius.
         match self {
-            Self::Rational(sign, ratio) if !fits(ratio.number()) || !fits(ratio.denom()) => ratio
+            Self::Rational(sign, ratio) if !fits(ratio.numer()) || !fits(ratio.denom()) => ratio
                 .to_f64()
                 .map(|v| if sign.is_negative() { -v } else { v }),
             _ => self.to_f64(),

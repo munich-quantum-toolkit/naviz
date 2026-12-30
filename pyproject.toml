@@ -173,6 +173,9 @@ extend-ignore-re = [
   "(?s)(#|//)\\s*spellchecker:off.*?\\n\\s*(#|//)\\s*spellchecker:on", # ignore block
 ]
 
+[tool.typos.default.extend-identifiers]
+numer = "numer"
+
 [tool.typos.default.extend-words]
 wille = "wille"
 anc = "anc"
