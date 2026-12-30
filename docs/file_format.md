@@ -50,10 +50,9 @@ interaction radius.
 
 The animator selects gate targets at the start of the gate. If an atom is
 moving, the animator uses the time elapsed since the move started to find its
-position. At the end of the move, it uses the destination. Positions and
-distances use double precision, and scheduled times are rounded to 1e-9 time
-units. For integer offsets, the CZ distance check uses the same inclusive
-comparison as MQT QMAP.
+position. At the end of the move, it uses the destination. Positions, distances,
+and times use double precision. For integer offsets, the CZ distance check uses
+the same inclusive comparison as MQT QMAP.
 
 ### Trap Arrays
 

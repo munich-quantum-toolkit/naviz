@@ -257,11 +257,13 @@ fn cz_during_decimal_move() {
 }
 
 #[test]
-fn cz_after_successive_decimal_moves() {
-    let architecture = architecture();
+fn cz_after_successive_moves() {
+    let mut architecture = architecture();
     let style = style();
-    // Three 0.2 us moves put atom1 at x = 4. It reaches x = 10 another 0.3 us later.
-    for start in [0, 1_000_000] {
+    // Each of the first three moves takes 0.2 us at speed 30 and 1/3 us at speed 18.
+    // The CZ starts when the last move reaches x = 10.
+    for (speed, start, gate) in [(30., 0, 0.9), (30., 1_000_000, 1_000_000.9), (18., 0, 1.5)] {
+        architecture.movement.max_speed = speed;
         let program = format!(
             "atom (0, 0) atom0
              atom (8, 0) atom1
@@ -269,12 +271,11 @@ fn cz_after_successive_decimal_moves() {
              @+ move (8, 0) atom1
              @+ move (4, 0) atom1
              @+ move (16, 0) atom1
-             @{start}.9 cz global"
+             @{gate} cz global"
         );
         let animator = animate(&architecture, &program, style.clone());
-        let midpoint = f64::from(start) + 1.4;
-        assert_eq!(target_count(&animator, midpoint, &style), 2, "{program}");
-        assert_eq!(animator.duration(), f64::from(start) + 1.9);
+        assert_eq!(target_count(&animator, gate + 0.5, &style), 2, "{program}");
+        assert_eq!(animator.duration(), gate + 1.);
     }
 }
 
@@ -371,16 +372,16 @@ fn rotation_during_move_includes_zone_boundary() {
 fn move_duration_during_load() {
     // After 0.3 us the atom is at x = 21.6. Moving the next 20 units takes 1 us.
     let program = "atom (0, 0) atom0
-                   @1000000 load (100, 0) atom0
-                   @1000000.3 move (41.6, 0) atom0";
+                   @10000000 load (100, 0) atom0
+                   @10000000.3 move (41.6, 0) atom0";
     let animator = animate(&architecture(), program, style());
-    assert_eq!(animator.duration(), 1_000_001.3);
+    assert_eq!(animator.duration(), 10_000_001.3);
 }
 
 #[test]
 fn diagonal_duration_uses_the_full_speed_precision() {
     let mut architecture = architecture();
-    for speed in [0.1, 1e-19] {
+    for speed in [30.0000001, 1e-19] {
         architecture.movement.max_speed = speed;
         let animator = animate(
             &architecture,
@@ -388,7 +389,7 @@ fn diagonal_duration_uses_the_full_speed_precision() {
             style(),
         );
         let expected = 1.5 * 13_f64.sqrt() / speed;
-        assert!((animator.duration() / expected - 1.).abs() < 1e-10);
+        assert!((animator.duration() / expected - 1.).abs() < 1e-14);
     }
 }
 
@@ -400,7 +401,7 @@ fn store_ends_at_its_scheduled_time() {
     let animator = animate(&architecture, program, style());
     let end = animator.duration();
     assert_eq!(end, 2.3);
-    assert!(animator.state((end - 1e-6).into()).atoms[0].shuttle);
+    assert!(animator.state(end.next_down().into()).atoms[0].shuttle);
     let frame = animator.state(end.into());
     assert_eq!(frame.atoms[0].position, (1., 0.));
     assert!(!frame.atoms[0].shuttle);

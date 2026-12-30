@@ -15,9 +15,23 @@ use crate::interpolator::InterpolationFunction;
 
 pub type Time = OrderedFloat<f64>;
 
-/// Rounds to 1e-9 time units so that sums and differences of decimal times do not drift.
-pub(crate) fn round_time(time: f64) -> f64 {
-    (time * 1e9).round() / 1e9
+// Millionths of a time unit (picoseconds for MQT QMAP).
+const TICKS_PER_UNIT: f64 = 1e6;
+
+/// Returns whole ticks only if converting back preserves the original time.
+fn ticks(time: f64) -> Option<f64> {
+    // Reserve one bit so the sum or difference of two tick counts is exact.
+    const LIMIT: f64 = (1u64 << (f64::MANTISSA_DIGITS - 1)) as f64;
+    let ticks = (time * TICKS_PER_UNIT).round();
+    (ticks.abs() < LIMIT && ticks / TICKS_PER_UNIT == time).then_some(ticks)
+}
+
+/// Keeps decimal offsets intact without rounding computed move durations.
+pub(crate) fn add_time(a: f64, b: f64) -> f64 {
+    match (ticks(a), ticks(b)) {
+        (Some(x), Some(y)) => (x + y) / TICKS_PER_UNIT,
+        _ => a + b,
+    }
 }
 
 // Something which can represent a duration
@@ -209,13 +223,19 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
             .last()
             .map(|k| I::ENDPOINT.get(self.default, k.value))
             .unwrap_or(self.default);
-        let elapsed = round_time(time.0 - keyframe.time.0);
+        let start = keyframe.time.0;
+        let elapsed = time.0 - start;
         let duration = keyframe.duration.as_f64();
         if elapsed >= duration {
             return I::ENDPOINT.get(from, keyframe.value);
         }
+        // Subtract in whole ticks where possible to preserve small offsets at large times.
+        let progress = match (ticks(time.0), ticks(start), ticks(start + duration)) {
+            (Some(t), Some(s), Some(e)) if e > s => (t - s) / (e - s),
+            _ => elapsed / duration,
+        };
         self.interpolation_function.interpolate(
-            (elapsed / duration).into(),
+            progress.into(),
             keyframe.argument,
             from,
             keyframe.value,
