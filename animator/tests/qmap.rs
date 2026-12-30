@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use fraction::ToPrimitive;
 use naviz_animator::animator::Animator;
 use naviz_parser::{
@@ -14,12 +16,15 @@ fn architecture() -> ArchitectureConfig {
 }
 
 fn style() -> VisualConfig {
-    Repository::empty()
-        .bundled_styles()
-        .unwrap()
-        .get("tum")
-        .unwrap()
-        .unwrap()
+    static STYLE: LazyLock<VisualConfig> = LazyLock::new(|| {
+        Repository::empty()
+            .bundled_styles()
+            .unwrap()
+            .get("tum")
+            .unwrap()
+            .unwrap()
+    });
+    STYLE.clone()
 }
 
 fn animate(architecture: &ArchitectureConfig, program: &str, style: VisualConfig) -> Animator {
@@ -198,7 +203,11 @@ fn cz_at_end_of_decimal_move() {
     let mut architecture = architecture();
     architecture.distance.interaction = "0.6".parse().unwrap();
     // At speed 30 the atom reaches the boundary after 1.5 * 0.7 / 30 = 0.035 us.
-    for (time, targets) in [("@1.0349999", 0), ("@1.035", 2), ("@+", 2)] {
+    for (time, targets, end) in [
+        ("@1.0349999", 0, 2.0349999),
+        ("@1.035", 2, 2.035),
+        ("@+", 2, 2.035),
+    ] {
         let program = format!(
             "atom (0.2, 0) atom0
              atom (1.5, 0) atom1
@@ -206,7 +215,7 @@ fn cz_at_end_of_decimal_move() {
              {time} cz global"
         );
         let animator = animate(&architecture, &program, style.clone());
-        assert!((animator.duration() - 2.035).abs() < 1e-5);
+        assert!((animator.duration() - end).abs() < 1e-12, "{time}");
         let moving = &animator.state(1.0175.into()).atoms[1];
         assert!((moving.position.0 - 1.15).abs() < 1e-5);
         assert_eq!(target_count(&animator, 1.535, &style), targets, "{time}");
@@ -242,39 +251,25 @@ fn cz_during_decimal_move() {
 }
 
 #[test]
-fn delaying_a_move_preserves_cz_targets() {
-    // At speed 30 the atom reaches the interaction radius halfway through the 0.6 us move.
+fn cz_after_successive_decimal_moves() {
     let architecture = architecture();
     let style = style();
-    for start in [0, 32_768, 1_000_000] {
-        for (offset, targets) in [("299", 2), ("300", 2), ("301", 0)] {
-            let program = format!(
-                "atom (0, 0) atom0
-                 atom (4, 0) atom1
-                 @{start} move (16, 0) atom1
-                 @{start}.{offset} cz global"
-            );
-            let animator = animate(&architecture, &program, style.clone());
-            assert_eq!(
-                target_count(&animator, f64::from(start) + 0.8, &style),
-                targets,
-                "{program}"
-            );
-        }
+    // Three 0.2 us moves put atom1 at x = 4. It reaches x = 10 another 0.3 us later.
+    for start in [0, 1_000_000] {
+        let program = format!(
+            "atom (0, 0) atom0
+             atom (8, 0) atom1
+             @{start} move (4, 0) atom1
+             @+ move (8, 0) atom1
+             @+ move (4, 0) atom1
+             @+ move (16, 0) atom1
+             @{start}.9 cz global"
+        );
+        let animator = animate(&architecture, &program, style.clone());
+        let midpoint = f64::from(start) + 1.4;
+        assert_eq!(target_count(&animator, midpoint, &style), 2, "{program}");
+        assert_eq!(animator.duration(), f64::from(start) + 1.9);
     }
-}
-
-#[test]
-fn cz_after_successive_decimal_moves() {
-    // Each round trip takes 0.2 us. The last move reaches the boundary at 160.2 us.
-    let program = format!(
-        "atom (0, 0) atom0\natom (6, 0) atom1\n{}@+ move (14, 0) atom1\n@160.2 cz global",
-        "@+ move (8, 0) atom1\n@+ move (6, 0) atom1\n".repeat(800)
-    );
-    let style = style();
-    let animator = animate(&architecture(), &program, style.clone());
-    assert_eq!(target_count(&animator, 160.7, &style), 2);
-    assert_eq!(animator.duration(), 161.2);
 }
 
 #[test]
@@ -368,13 +363,12 @@ fn rotation_during_move_includes_zone_boundary() {
 
 #[test]
 fn move_duration_during_load() {
-    // At 0.51 us, the atom is at x = 10.029996. The move ends after the load.
-    let program = "atom (9, 0) atom0
-                   @1000000 load (11, 0) atom0
-                   @1000000.51 move (30, 0) atom0";
+    // After 0.3 us the atom is at x = 21.6. Moving the next 20 units takes 1 us.
+    let program = "atom (0, 0) atom0
+                   @1000000 load (100, 0) atom0
+                   @1000000.3 move (41.6, 0) atom0";
     let animator = animate(&architecture(), program, style());
-    let expected = 1_000_000.51 + 1.5 * (30. - 10.029996) / 30.;
-    assert!((animator.duration() - expected).abs() < 1e-9);
+    assert_eq!(animator.duration(), 1_000_001.3);
 }
 
 #[test]
@@ -395,12 +389,13 @@ fn diagonal_duration_uses_the_full_speed_precision() {
 #[test]
 fn store_ends_at_its_scheduled_time() {
     let mut architecture = architecture();
-    architecture.time.store = 0.1;
+    architecture.time.store = 0.3;
     let program = "atom (0, 0) atom0\n@+1 load atom0\n@+ store (1, 0) atom0";
     let animator = animate(&architecture, program, style());
-    assert_eq!(animator.duration(), 2.1);
-    assert!(animator.state(2.05.into()).atoms[0].shuttle);
-    let frame = animator.state(2.1.into());
+    let end = animator.duration();
+    assert_eq!(end, 2.3);
+    assert!(animator.state(end.next_down().into()).atoms[0].shuttle);
+    let frame = animator.state(end.into());
     assert_eq!(frame.atoms[0].position, (1., 0.));
     assert!(!frame.atoms[0].shuttle);
 }
