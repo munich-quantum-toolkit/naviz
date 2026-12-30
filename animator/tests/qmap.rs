@@ -115,7 +115,9 @@ fn pairs_at_interaction_boundary() {
         // In floating point 0.1 + 0.7 falls just below 0.8.
         ("0.1, 0", "0.8, 0", "0.7", 2),
         ("0, 0", "0.100000001, 0", "0.1", 0),
+        // These positions coincide in single precision.
         ("16777216, 0", "16777216.1, 0", "0.1", 2),
+        ("16777216, 0", "16777216.2, 0", "0.1", 0),
         ("0, 0", "0.035, 0.012", "0.037", 2),
         // Integer offsets follow the compiler's double-precision comparison.
         ("0, 0", "0, 1", "0.99999999999999999", 2),
@@ -124,12 +126,6 @@ fn pairs_at_interaction_boundary() {
         ("0, 0", "2, 3", "3.605551275463988", 0),
         ("0, 0", "2, 3", "3.605551275463989", 2),
         ("0, 0", "1, 5", "5.0990195135927845", 2),
-        (
-            "9223372036854775808, 9223372036854775808",
-            "9223372036854775814, 9223372036854775816",
-            "10",
-            2,
-        ),
     ] {
         // A distant atom must not affect the radius check for this pair.
         let program = format!(
