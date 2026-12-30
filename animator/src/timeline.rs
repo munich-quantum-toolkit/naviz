@@ -1,12 +1,10 @@
-//! A [Timeline] which contains multiple [Keyframe]s and allows interpolating between them.
+//! A [Timeline] interpolates between [Keyframe]s.
 //!
-//! A [Keyframe]'s [value][Keyframe::value] will start at the [Keyframe]'s [time][Keyframe::time].
-//! It will then interpolate for the [Keyframe]'s specified [duration][Keyframe::duration],
-//! after which it will be held until the next [Keyframe].
-//! If a new [Keyframe] starts while another one would be interpolating,
-//! the new [Keyframe] will take precedence
-//! (which leads to a jump to the previous [Keyframe]'s [value][Keyframe::value]
-//! at the start of the new [Keyframe]).
+//! The first keyframe starts from the default value. Each later keyframe starts
+//! from the previous keyframe's endpoint, even if it interrupts that keyframe.
+//! The [interpolation function](InterpolationFunction) determines whether the
+//! endpoint is the target value or the starting value.
+//!
 //! If several keyframes start at the same time, the last one added takes precedence.
 
 use ordered_float::OrderedFloat;
@@ -34,9 +32,9 @@ pub(crate) fn add_time(a: f64, b: f64) -> f64 {
     }
 }
 
-// Something which can represent a duration
+/// The duration of a keyframe. Use `()` for an instantaneous change.
 pub trait Duration {
-    /// Convert this duration to [f64]
+    /// Returns the duration in timeline units.
     fn as_f64(&self) -> f64;
 }
 
@@ -161,8 +159,7 @@ impl<A, T, Dur: Duration> From<(f64, Dur, A, T)> for Keyframe<A, T, Dur> {
 
 /// A timeline which holds many keyframes and specifies the used interpolation function.
 pub struct Timeline<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> {
-    /// The keyframes of this functions.
-    /// This vector is expected to be ordered at any time.
+    /// Keyframes sorted by start time.
     keyframes: Vec<Keyframe<A, T, Dur>>,
     /// The default value, which is valid from `-Inf` until the first keyframe
     default: T,

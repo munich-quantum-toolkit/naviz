@@ -27,7 +27,7 @@ where
     }
 }
 
-/// Whether `integer` converts to [f64] without rounding.
+/// Checks whether `integer` lies in the range where [f64] represents every integer exactly.
 fn fits(integer: &impl ToPrimitive) -> bool {
     integer
         .to_u64()

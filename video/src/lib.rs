@@ -137,7 +137,7 @@ impl VideoExport {
         (0..=frame_count).map(move |i| i as f64 / fps)
     }
 
-    /// Exports a video the the specified `target`-path using system-installed `ffmpeg`
+    /// Exports the video to `target` using the system installation of `ffmpeg`.
     pub fn export_video(&mut self, target: &Path, progress: Sender<VideoProgress>) {
         let mut ffmpeg = Command::new("ffmpeg")
             .args([

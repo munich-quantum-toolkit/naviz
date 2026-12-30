@@ -44,15 +44,15 @@ The following fields control playback.
 Each entry in `zones` gives a target `id` and inclusive bounds `from` and `to`.
 Choose a zone ID that the program can use as one identifier. Start with a letter
 or `_` and use only ASCII letters, digits and `_`. The parser reads the prefixes
-`true` and `false` as Boolean values. Each position is an `[x, y]` pair. A CZ
-targets atoms in the specified zones that have another targeted atom within the
-interaction radius.
+`true` and `false` as Boolean values. Each position is an `[x, y]` pair.
 
-The animator selects gate targets at the start of the gate. If an atom is
-moving, the animator uses the time elapsed since the move started to find its
-position. At the end of the move, it uses the destination. Positions, distances,
-and times use double precision. For integer offsets, the CZ distance check uses
-the same inclusive comparison as MQT QMAP.
+At the start of a gate, the animator selects atoms by ID or by their position in
+a target zone. It uses the current position during a move and the destination at
+its end. A CZ gate affects a selected atom only if another selected atom lies
+within the interaction radius.
+
+The animator uses double precision for positions, distances, and times. For
+integer offsets, the CZ check uses the same inclusive comparison as MQT QMAP.
 
 ### Trap Arrays
 

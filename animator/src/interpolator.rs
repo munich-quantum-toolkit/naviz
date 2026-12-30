@@ -128,10 +128,7 @@ impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> f
     }
 }
 
-/// A cubic interpolation
-///
-/// Will interpolate from `from` to `to` using cubic functions.
-/// Taken from [easings.net][<https://easings.net/#easeInOutCubic>]
+/// Interpolates using [easeInOutCubic](https://easings.net/#easeInOutCubic).
 #[derive(Default)]
 pub struct Cubic();
 impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> for Cubic {
@@ -236,7 +233,7 @@ impl<A: Copy, T: ConstantJerkImpl<A>> InterpolationFunction<A, f32> for T {
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Jerk(pub f32);
 
-/// A [ConstantJerkImpl] with a constant jerk.
+/// Interpolates motion with a specified constant jerk.
 pub struct ConstantJerk();
 
 impl ConstantJerk {
@@ -273,8 +270,7 @@ impl ConstantJerkImpl<Jerk> for ConstantJerk {
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct MaxVelocity(pub f32);
 
-/// A [ConstantJerkImpl] with a set maximum velocity.
-/// The jerk value is calculated from the maximum velocity for a given interpolation.
+/// Interpolates motion with constant jerk and a specified maximum velocity.
 pub struct ConstantJerkFixedMaxVelocity();
 
 impl ConstantJerkFixedMaxVelocity {
@@ -323,8 +319,7 @@ impl AverageVelocity {
     }
 }
 
-/// A [ConstantJerkImpl] with a set average velocity.
-/// The jerk value is calculated from the average velocity for a given interpolation.
+/// Interpolates motion with constant jerk and a specified average velocity.
 pub struct ConstantJerkFixedAverageVelocity();
 
 impl ConstantJerkFixedAverageVelocity {

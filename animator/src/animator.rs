@@ -547,7 +547,9 @@ impl Animator {
     }
 }
 
-/// Computes the duration from the atom position at the start of the instruction.
+/// Returns the minimum duration of an instruction.
+///
+/// For a move, the distance is measured from the atom's position at `start`.
 fn get_duration(
     instruction: &TimedInstruction,
     atoms: &[Atom],
@@ -573,7 +575,7 @@ fn get_duration(
 
 /// Selects the atoms affected by a gate starting at `start`.
 ///
-/// A CZ gate passes its interaction `radius` and only affects atoms with a neighbor inside it.
+/// A CZ gate requires another selected atom within the interaction `radius`.
 fn targeted<'a, 'id>(
     mut atoms: &'a mut [Atom<'id>],
     targets: &'a [String],
