@@ -209,6 +209,10 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
 
     /// Returns the index after all keyframes starting at or before `time`.
     fn insertion_index(&self, time: Time) -> usize {
+        // The animator usually schedules instructions in chronological order.
+        if self.keyframes.last().is_some_and(|last| last.time <= time) {
+            return self.keyframes.len();
+        }
         self.keyframes
             .partition_point(|keyframe| keyframe.time <= time)
     }
