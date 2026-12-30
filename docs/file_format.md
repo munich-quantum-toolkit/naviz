@@ -48,6 +48,12 @@ or `_` and use only ASCII letters, digits and `_`. The parser reads the prefixes
 targets atoms in the specified zones that have another targeted atom within the
 interaction radius.
 
+The animator selects gate targets at the start of the gate. If an atom is
+moving, the animator uses the time elapsed since the move started to find its
+position. At the end of the move, it uses the destination. Positions and
+distances use double precision. For integer offsets, the CZ distance check uses
+the same inclusive comparison as MQT QMAP.
+
 ### Trap Arrays
 
 Use `storage` for storage arrays and `array_pairs` for pairs of equally sized
