@@ -180,10 +180,11 @@ impl Animator {
             .chain(architecture.trap.values().map(|t| t.position))
             .for_each(&mut include);
 
-        let mut pending: VecDeque<(f64, VecDeque<_>)> = input
+        // Sum relative times before adding the absolute start to avoid rounding each step.
+        let mut pending: VecDeque<_> = input
             .instructions
             .into_iter()
-            .map(|(start, groups)| (start.f64(), groups.into()))
+            .map(|(start, groups)| (start.f64(), 0., VecDeque::from(groups)))
             .collect();
         let overlay = |config: &OperationConfigConfigConfig| {
             Overlay(
@@ -199,21 +200,24 @@ impl Animator {
         let mut duration_total = 0.0_f64;
         let mut durations = Vec::new();
 
-        while let Some((start, mut relative)) = pending.pop_front() {
+        while let Some((origin, elapsed, mut relative)) = pending.pop_front() {
+            let absolute = |offset| add_time(origin, offset);
+            let start = absolute(elapsed);
             let Some((_, _, group)) = relative.pop_front() else {
                 continue;
             };
             for instr in &group.instructions {
                 durations.push(get_duration(instr, &atoms, architecture, start, indices));
             }
-            let end = add_time(start, durations.iter().copied().fold(0., f64::max));
+            let elapsed_end = add_time(elapsed, durations.iter().copied().fold(0., f64::max));
+            let end = absolute(elapsed_end);
             duration_total = duration_total.max(end);
 
             for (instruction, duration) in group.instructions.into_iter().zip(durations.drain(..)) {
                 // Only variable groups allow instructions to finish before the group ends.
                 // Use the scheduled end so that the next instruction starts at rest.
                 let finish = if group.variable {
-                    add_time(start, duration)
+                    absolute(add_time(elapsed, duration))
                 } else {
                     end
                 };
@@ -253,10 +257,12 @@ impl Animator {
             }
 
             if let Some((from_start, offset, _)) = relative.front() {
-                let base = if *from_start { start } else { end };
+                let base = if *from_start { elapsed } else { elapsed_end };
                 let next = add_time(base, offset.f64());
-                let idx = pending.partition_point(|(time, _)| *time < next);
-                pending.insert(idx, (next, relative));
+                let time = absolute(next);
+                let idx =
+                    pending.partition_point(|&(base, offset, _)| add_time(base, offset) < time);
+                pending.insert(idx, (origin, next, relative));
             }
         }
 

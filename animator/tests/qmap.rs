@@ -262,7 +262,12 @@ fn cz_after_successive_moves() {
     let style = style();
     // Each of the first three moves takes 0.2 us at speed 30 and 1/3 us at speed 18.
     // The CZ starts when the last move reaches x = 10.
-    for (speed, start, gate) in [(30., 0, 0.9), (30., 1_000_000, 1_000_000.9), (18., 0, 1.5)] {
+    for (speed, start, gate) in [
+        (30., 0, 0.9),
+        (30., 1_000_000, 1_000_000.9),
+        (18., 0, 1.5),
+        (18., 100_000, 100_001.5),
+    ] {
         architecture.movement.max_speed = speed;
         let program = format!(
             "atom (0, 0) atom0
