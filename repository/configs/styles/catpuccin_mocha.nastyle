@@ -79,6 +79,11 @@ operation {
 			name: "CZ"
 			radius: 150%
 		}
+		measure {
+			color: #f5c2e7
+			name: "Measurement"
+			radius: 180%
+		}
 	}
 	legend {
 		display: true

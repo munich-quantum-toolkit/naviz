@@ -70,6 +70,11 @@ operation {
 			name: "cz" // Name to display in the sidebar legend
 			radius: 13 // How big the atoms should be during cz-operations; either absolute or relative
 		}
+		measure {
+			color: #ce398a // Color of the measurement ring
+			name: "Readout" // Name to display in the sidebar legend
+			radius: 200% // Maximum outer radius of the ring
+		}
 	}
 	legend {
 		display: true // Whether to display the operation-names in the sidebar legend

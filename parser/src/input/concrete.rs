@@ -75,6 +75,10 @@ pub enum TimedInstruction {
     Cz {
         targets: Vec<String>,
     },
+    /// Measure the selected atoms. Resolve zones when the instruction starts.
+    Measure {
+        targets: Vec<String>,
+    },
 }
 
 impl TimedInstruction {
@@ -87,6 +91,7 @@ impl TimedInstruction {
             Self::Rz { .. } => "rz",
             Self::Ry { .. } => "ry",
             Self::Cz { .. } => "cz",
+            Self::Measure { .. } => "measure",
         }
     }
 }
@@ -308,6 +313,10 @@ fn parse_instruction(
         "cz" => {
             let targets = target(args, "cz")?;
             TimedInstruction::Cz { targets }.into()
+        }
+        "measure" => {
+            let targets = target(args, "measure")?;
+            TimedInstruction::Measure { targets }.into()
         }
         _ => Err(ParseInstructionsError::UnknownInstruction {
             name: name.into_owned(),
@@ -532,6 +541,20 @@ pub fn n_args<T, const N: usize>(
 mod test {
     use super::*;
     use crate::input::{lexer, parser};
+
+    #[test]
+    fn measure_requires_a_time_and_one_target() {
+        for program in [
+            "measure atom0",
+            "@+ measure",
+            "@+ measure atom0 atom1",
+            "@+ measure 1",
+        ] {
+            let tokens = lexer::lex(program).unwrap();
+            let parsed = parser::parse(&tokens).unwrap();
+            assert!(Instructions::new(parsed).is_err(), "{program}");
+        }
+    }
 
     #[test]
     pub fn example() {

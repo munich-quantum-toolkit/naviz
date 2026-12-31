@@ -22,7 +22,7 @@ use naviz_state::{
         AtomsConfig, Config, FontConfig, GridConfig, GridLegendConfig, HPosition, LegendConfig,
         LegendEntry, LegendSection, LineConfig, TimeConfig, TrapConfig, VPosition, ZoneConfig,
     },
-    state::{AtomState, State},
+    state::{AtomState, MeasurementRing, State},
 };
 use regex::Regex;
 
@@ -51,10 +51,35 @@ impl InterpolationFunction<(), Overlay> for Triangle {
     }
 }
 
+/// Expands a ring around an atom, then fades it out.
+struct Measurement {
+    atom_radius: f32,
+}
+
+impl InterpolationFunction<(), Option<MeasurementRing>> for Measurement {
+    const ENDPOINT: Endpoint = Endpoint::FROM;
+
+    fn interpolate(
+        &self,
+        t: Time,
+        (): (),
+        _: Option<MeasurementRing>,
+        to: Option<MeasurementRing>,
+    ) -> Option<MeasurementRing> {
+        let mut ring = to?;
+        let progress = t.0 as f32;
+        ring.radius =
+            self.atom_radius + (ring.radius - self.atom_radius) * (0.5 + progress).min(1.);
+        ring.color[3] = (f32::from(ring.color[3]) * (2. * (1. - progress)).min(1.)) as u8;
+        Some(ring)
+    }
+}
+
 /// The timelines for a single atom
 pub struct AtomTimelines {
     position: Timeline<(), AtomPosition, f64, ConstantJerkFixedAverageVelocity>,
     overlay: Timeline<(), Overlay, f64, Triangle>,
+    measurement: Timeline<(), Option<MeasurementRing>, f64, Measurement>,
     shuttling: Timeline<ConstantTransitionPoint, bool, f64, Constant>,
 }
 
@@ -81,6 +106,7 @@ impl AtomTimelines {
                 ConstantJerkFixedAverageVelocity(),
             ),
             overlay: Timeline::new(Overlay(overlay_color, size)),
+            measurement: Timeline::new_with_interpolation(None, Measurement { atom_radius: size }),
             shuttling: Timeline::new(shuttling),
         }
     }
@@ -193,15 +219,17 @@ impl Animator {
                 config.radius.get(visual.atom.radius).f32(),
             )
         };
-        let rz = overlay(&visual.operation.config.rz);
-        let ry = overlay(&visual.operation.config.ry);
-        let cz = overlay(&visual.operation.config.cz);
+        let operations = &visual.operation.config;
+        let rz = overlay(&operations.rz);
+        let ry = overlay(&operations.ry);
+        let cz = overlay(&operations.cz);
         let radius = architecture.distance.interaction.f64();
         let mut gates = Vec::new();
+        let mut measurements = Vec::new();
         let mut duration_total = 0.0_f64;
         let mut durations = Vec::new();
 
-        // Schedule each group, record atom motion, and defer gate targeting.
+        // Schedule each group and record atom motion before resolving targets.
         while let Some((origin, elapsed, mut relative)) = pending.pop_front() {
             let absolute = |offset| add_time(origin, offset);
             let start = absolute(elapsed);
@@ -244,6 +272,10 @@ impl Animator {
                         gates.push((start, duration, targets, cz, Some(radius)));
                         continue;
                     }
+                    TimedInstruction::Measure { targets } => {
+                        measurements.push((start, duration, targets));
+                        continue;
+                    }
                 };
                 position.into_iter().for_each(&mut include);
                 for atom in atoms[indices(&id)].iter_mut().filter(|atom| atom.id == id) {
@@ -272,6 +304,19 @@ impl Animator {
         for (start, duration, targets, overlay, radius) in gates {
             for atom in targeted(&mut atoms, &targets, start, radius, architecture, indices) {
                 atom.timelines.overlay.add((start, duration, overlay));
+            }
+        }
+        let has_measurements = !measurements.is_empty();
+        let Overlay(color, radius) = overlay(&operations.measure);
+        let ring = MeasurementRing {
+            color: color.0,
+            radius,
+        };
+        for (start, duration, targets) in measurements {
+            for atom in targeted(&mut atoms, &targets, start, None, architecture, indices) {
+                atom.timelines
+                    .measurement
+                    .add((start, duration, Some(ring)));
             }
         }
         let atoms = atoms
@@ -307,27 +352,15 @@ impl Animator {
         if visual.operation.legend.display {
             legend_entries.push(LegendSection {
                 name: visual.operation.legend.title.clone(),
-                entries: [
-                    (
-                        &visual.operation.config.rz.name,
-                        visual.operation.config.rz.color,
-                    ),
-                    (
-                        &visual.operation.config.ry.name,
-                        visual.operation.config.ry.color,
-                    ),
-                    (
-                        &visual.operation.config.cz.name,
-                        visual.operation.config.cz.color,
-                    ),
-                ]
-                .into_iter()
-                .filter(|(name, _)| !name.is_empty())
-                .map(|(name, color)| LegendEntry {
-                    text: name.clone(),
-                    color: Some(color.rgba()),
-                })
-                .collect(),
+                entries: [&operations.rz, &operations.ry, &operations.cz]
+                    .into_iter()
+                    .chain(has_measurements.then_some(&operations.measure))
+                    .filter(|operation| !operation.name.is_empty())
+                    .map(|operation| LegendEntry {
+                        text: operation.name.clone(),
+                        color: Some(operation.color.rgba()),
+                    })
+                    .collect(),
             });
         }
         if visual.machine.legend.display {
@@ -506,9 +539,9 @@ impl Animator {
             atoms: self
                 .atoms
                 .iter()
-                .map(|(name, timelines)| (timelines.get(time), name))
-                .map(
-                    |((position, overlay_color, size, shuttling), name)| AtomState {
+                .map(|(name, timelines)| {
+                    let (position, overlay_color, size, shuttling) = timelines.get(time);
+                    AtomState {
                         position: position.into(),
                         size,
                         color: overlay_color
@@ -520,8 +553,9 @@ impl Animator {
                             .0,
                         shuttle: shuttling,
                         label: name.clone(),
-                    },
-                )
+                        measurement: timelines.measurement.get(time),
+                    }
+                })
                 .collect(),
             time: self.format_time(time),
         }
@@ -572,10 +606,11 @@ fn get_duration(
         TimedInstruction::Rz { .. } => architecture.time.rz,
         TimedInstruction::Ry { .. } => architecture.time.ry,
         TimedInstruction::Cz { .. } => architecture.time.cz,
+        TimedInstruction::Measure { .. } => 1.,
     }
 }
 
-/// Selects the atoms affected by a gate starting at `start`.
+/// Selects the atoms affected by a gate or measurement starting at `start`.
 ///
 /// A CZ gate requires another selected atom within the interaction `radius`.
 fn targeted<'a, 'id>(

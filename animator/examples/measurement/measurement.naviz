@@ -1,0 +1,8 @@
+atom (10, 10) atom0
+atom (30, 10) atom1
+atom (50, 10) atom2
+@+ rz 0.5 atom1
+@+ load atom1
+@+ move (30, 30) atom1
+@+ store atom1
+@+ measure readout

@@ -6,6 +6,16 @@ of changes including minor and patch releases, please refer to the
 
 ## [Unreleased]
 
+### Measurements in the Rust API
+
+The parser now accepts `measure` instructions. Existing architecture and style
+files need no changes.
+
+In Rust, handle `TimedInstruction::Measure { targets }` in exhaustive matches.
+If you construct `AtomState` or `OperationConfigConfig` directly, set
+`measurement` to `None` for an idle atom and `measure` to
+`OperationConfigConfigConfig::default_measurement()` for the default ring.
+
 ### Native MQT QMAP programs
 
 MQT NAViz now uses the same JSON architecture format as the zoned compilers in

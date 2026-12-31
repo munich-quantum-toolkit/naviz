@@ -12,6 +12,8 @@ releases may include breaking changes.
 
 ### Added
 
+- ✨ Visualize measurements of individual atoms, sets of atoms, and zones
+  ([#729]) ([**@denialhaag**])
 - ✨ Add support for storage arrays and pairs of entanglement arrays ([#711],
   [#714]) ([**@denialhaag**], [**@burgholzer**])
 - ✨ Add a four-atom MQT QMAP example with a global RY, a local RZ, and two CZ
@@ -50,6 +52,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#729]: https://github.com/munich-quantum-toolkit/naviz/pull/729
 [#728]: https://github.com/munich-quantum-toolkit/naviz/pull/728
 [#714]: https://github.com/munich-quantum-toolkit/naviz/pull/714
 [#711]: https://github.com/munich-quantum-toolkit/naviz/pull/711

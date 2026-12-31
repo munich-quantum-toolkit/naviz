@@ -22,6 +22,7 @@ use super::{
 
 /// A component to draw atoms:
 /// - Circle representing atom
+/// - Measurement ring
 /// - Shuttle lines
 /// - Label
 pub struct Atoms {
@@ -158,24 +159,23 @@ fn get_specs<'a>(
     let atoms = &state.atoms;
     let AtomsConfig { shuttle, label } = &config.atoms;
 
-    // The circles for the atoms
-    let atom_circles: Vec<_> = atoms
-        .iter()
-        .map(
-            |AtomState {
-                 position,
-                 size,
-                 color,
-                 shuttle: _,
-                 label: _,
-             }| CircleSpec {
-                center: (*position).into(),
-                radius: *size,
-                color: *color,
-                radius_inner: 0.,
-            },
-        )
-        .collect();
+    // Draw the rings behind all atoms so they cannot cover a neighbor.
+    let rings = atoms.iter().filter_map(|atom| {
+        let ring = atom.measurement?;
+        Some(CircleSpec {
+            center: atom.position.into(),
+            radius: ring.radius,
+            radius_inner: ring.radius - 0.25 * atom.size,
+            color: ring.color,
+        })
+    });
+    let circles = atoms.iter().map(|atom| CircleSpec {
+        center: atom.position.into(),
+        radius: atom.size,
+        color: atom.color,
+        radius_inner: 0.,
+    });
+    let atom_circles = rings.chain(circles).collect();
 
     // The shuttle lines
     let shuttles: Vec<_> = atoms
@@ -183,11 +183,7 @@ fn get_specs<'a>(
         .filter(|s| s.shuttle)
         .flat_map(
             |AtomState {
-                 position: (x, y),
-                 size: _,
-                 color: _,
-                 shuttle: _,
-                 label: _,
+                 position: (x, y), ..
              }| {
                 [
                     LineSpec {
@@ -217,10 +213,8 @@ fn get_specs<'a>(
         .map(
             |AtomState {
                  position: (x, y),
-                 size: _,
-                 color: _,
-                 shuttle: _,
                  label,
+                 ..
              }| {
                 (
                     label.as_str(),
@@ -241,5 +235,34 @@ fn get_specs<'a>(
             texts: labels,
             color: label.color,
         },
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use naviz_state::state::MeasurementRing;
+
+    #[test]
+    fn measurement_ring_surrounds_only_the_measured_atom() {
+        let config = Config::example();
+        let mut state = State::example();
+        let ring = MeasurementRing {
+            radius: 6.,
+            color: [210, 80, 140, 128],
+        };
+        state.atoms[1].measurement = Some(ring);
+        let specs = get_specs(&config, &state, ViewportProjection::identity());
+        let mut rings = specs
+            .atom_circles
+            .iter()
+            .filter(|circle| circle.radius_inner > 0.);
+        let circle = rings.next().unwrap();
+        let atom = &state.atoms[1];
+        assert_eq!(circle.center, [atom.position.0, atom.position.1]);
+        assert_eq!(circle.color, ring.color);
+        assert_eq!(circle.radius, ring.radius);
+        assert!(atom.size < circle.radius_inner && circle.radius_inner < circle.radius);
+        assert!(rings.next().is_none());
     }
 }
