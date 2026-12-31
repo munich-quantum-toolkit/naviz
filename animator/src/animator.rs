@@ -115,6 +115,7 @@ struct Atom<'a> {
 pub struct Animator {
     /// The display name and playback timelines of each atom in setup order.
     atoms: Vec<(String, AtomTimelines)>,
+    /// The rendering configuration shared by all frames.
     config: Arc<Config>,
 
     /// The total durations of the animations
@@ -200,6 +201,7 @@ impl Animator {
         let mut duration_total = 0.0_f64;
         let mut durations = Vec::new();
 
+        // Schedule each group, record atom motion, and defer gate targeting.
         while let Some((origin, elapsed, mut relative)) = pending.pop_front() {
             let absolute = |offset| add_time(origin, offset);
             let start = absolute(elapsed);

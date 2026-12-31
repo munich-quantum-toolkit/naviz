@@ -128,7 +128,9 @@ impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> f
     }
 }
 
-/// Interpolates using [easeInOutCubic](https://easings.net/#easeInOutCubic).
+/// Cubic interpolation.
+///
+/// The [easeInOutCubic](https://easings.net/#easeInOutCubic) curve starts and ends with zero slope.
 #[derive(Default)]
 pub struct Cubic();
 impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> for Cubic {

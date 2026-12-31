@@ -13,7 +13,7 @@ use crate::interpolator::InterpolationFunction;
 
 pub type Time = OrderedFloat<f64>;
 
-// Millionths of a time unit (picoseconds for MQT QMAP).
+// One tick is a millionth of the configured time unit.
 const TICKS_PER_UNIT: f64 = 1e6;
 
 /// Returns whole ticks only if converting back preserves the original time.
@@ -32,7 +32,9 @@ pub(crate) fn add_time(a: f64, b: f64) -> f64 {
     }
 }
 
-/// The duration of a keyframe. Use `()` for an instantaneous change.
+/// The duration of a keyframe.
+///
+/// Use `()` for an instantaneous change.
 pub trait Duration {
     /// Returns the duration in timeline units.
     fn as_f64(&self) -> f64;

@@ -27,7 +27,7 @@ impl AtomPosition {
     pub(crate) fn within_radius(self, other: Self, radius: f64) -> bool {
         let dx = self.0[0] - other.0[0];
         let dy = self.0[1] - other.0[1];
-        // MQT QMAP compares integer trap offsets with the double-precision radius directly.
+        // For integer offsets, a tolerance could admit a pair just outside the radius.
         let limit = if dx.fract() == 0. && dy.fract() == 0. {
             radius
         } else {
