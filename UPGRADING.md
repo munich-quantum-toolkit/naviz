@@ -40,7 +40,7 @@ example, `example.json` has the ID `example`.
 
 ### Rust animation timelines
 
-Use `f64` for keyframe times and durations. `Time` is now an alias for
+Keyframe times and durations now use `f64`. `Time` is an alias for
 `OrderedFloat<f64>`, and `Keyframe::duration()` returns `f64`. If you implement
 `Duration`, replace `as_f32` with `as_f64` and return an `f64` value.
 
