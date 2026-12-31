@@ -158,6 +158,11 @@ operation {
             name: <string> // Name to display in the sidebar legend
             radius: <number | percentage> // How big the atoms should be during cz-operations; either absolute or relative
         }
+        measure { // Optional
+            color: <color> // Color of the measurement ring
+            name: <string> // Name to display in the sidebar legend
+            radius: <number | percentage> // Maximum outer radius of the ring
+        }
     }
     legend {
         display: <boolean> // Whether to display the operation-names in the sidebar legend
@@ -165,6 +170,10 @@ operation {
     }
 }
 ```
+
+The `measure` block defaults to `#d946a6`, `"Measurement"`, and `180%` of the
+atom radius. Choose a radius larger than the atom so the ring is visible. The
+legend shows the entry only for programs that use `measure`.
 
 ### Traps and Shuttles
 
@@ -388,6 +397,23 @@ The `cz`-operation can be applied to a target using the `cz`-command.
 @<time> cz <target>
 ```
 
+(measurement)=
+
+#### Measurement
+
+Use `measure` to highlight an atom, a zone, or a set of targets.
+
+```text
+@<time> measure <target>
+```
+
+For a zone, MQT NAViz selects all atoms inside or on its boundary when the
+measurement starts. The CZ interaction radius does not affect this selection.
+
+A ring expands around each selected atom and fades over one time unit by
+default. The usual [group timing rules](#grouping) apply. Measurement does not
+move atoms or simulate outcomes.
+
 ### Syntactic Sugar
 
 #### Automatic Time (Relative Time)
@@ -409,6 +435,17 @@ operation.
 Instructions and times may be grouped by specifying the time/instruction and all
 group-members in brackets (`[`/`]`). A group's end-time (for the relative time
 of the next instruction) is the latest any of its instructions is finished.
+
+For example, `@+ measure { atom0, atom1 }` uses braces to pass a set of targets
+to one instruction. The following group uses brackets to run two instructions at
+the same time, with the same effect.
+
+```text
+@+ measure [
+    atom0
+    atom1
+]
+```
 
 Groups may be variable. This is denoted by prepending a `~` to the group start
 symbol (`~[`/`]`). Normal groups make all instructions take the same time. A

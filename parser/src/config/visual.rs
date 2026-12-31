@@ -266,6 +266,8 @@ pub struct OperationConfigConfig {
     pub ry: OperationConfigConfigConfig,
     pub rz: OperationConfigConfigConfig,
     pub cz: OperationConfigConfigConfig,
+    /// The color, legend name, and maximum outer radius of the measurement ring
+    pub measure: OperationConfigConfigConfig,
 }
 
 impl TryFrom<Config> for OperationConfigConfig {
@@ -275,6 +277,12 @@ impl TryFrom<Config> for OperationConfigConfig {
             ry: get_item_struct(&mut value, "ry")?,
             rz: get_item_struct(&mut value, "rz")?,
             cz: get_item_struct(&mut value, "cz")?,
+            measure: match get_item_struct(&mut value, "measure") {
+                Err(e) if matches!(e.kind(), ErrorKind::MissingField("measure")) => {
+                    OperationConfigConfigConfig::default_measurement()
+                }
+                result => result?,
+            },
         })
     }
 }
@@ -285,6 +293,22 @@ pub struct OperationConfigConfigConfig {
     pub color: Color,
     pub name: String,
     pub radius: NumberOrPercentage,
+}
+
+impl OperationConfigConfigConfig {
+    /// The ring style used when a style file omits the `measure` block
+    pub fn default_measurement() -> Self {
+        Self {
+            color: Color {
+                r: 0xd9,
+                g: 0x46,
+                b: 0xa6,
+                a: 255,
+            },
+            name: "Measurement".into(),
+            radius: NumberOrPercentage::Percentage(Percentage(180u64.into())),
+        }
+    }
 }
 
 impl TryFrom<Config> for OperationConfigConfigConfig {
@@ -737,6 +761,16 @@ mod test {
                         },
                         name: "cz".to_string(),
                         radius: NumberOrPercentage::Number(Fraction::new(13u64, 1u64)),
+                    },
+                    measure: OperationConfigConfigConfig {
+                        color: Color {
+                            r: 206,
+                            g: 57,
+                            b: 138,
+                            a: 255,
+                        },
+                        name: "Readout".to_string(),
+                        radius: NumberOrPercentage::Percentage(Percentage(200u64.into())),
                     },
                 },
                 legend: LegendConfig {

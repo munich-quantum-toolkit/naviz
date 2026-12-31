@@ -1,5 +1,6 @@
-use std::sync::LazyLock;
+mod common;
 
+use common::{animate, style};
 use fraction::ToPrimitive;
 use naviz_animator::animator::Animator;
 use naviz_parser::{
@@ -9,28 +10,9 @@ use naviz_parser::{
         lexer, parser,
     },
 };
-use naviz_repository::Repository;
 
 fn architecture() -> ArchitectureConfig {
     ArchitectureConfig::from_json(include_bytes!("../examples/qmap/rotation.json")).unwrap()
-}
-
-fn style() -> VisualConfig {
-    static STYLE: LazyLock<VisualConfig> = LazyLock::new(|| {
-        Repository::empty()
-            .bundled_styles()
-            .unwrap()
-            .get("tum")
-            .unwrap()
-            .unwrap()
-    });
-    STYLE.clone()
-}
-
-fn animate(architecture: &ArchitectureConfig, program: &str, style: VisualConfig) -> Animator {
-    let tokens = lexer::lex(program).unwrap();
-    let instructions = Instructions::new(parser::parse(&tokens).unwrap()).unwrap();
-    Animator::from_architecture(architecture, style, instructions)
 }
 
 fn target_count(animator: &Animator, time: f64, style: &VisualConfig) -> usize {

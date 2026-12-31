@@ -21,6 +21,17 @@ pub struct AtomState {
     pub shuttle: bool,
     /// The label to draw on this atom
     pub label: String,
+    /// The ring around this atom during measurement
+    pub measurement: Option<MeasurementRing>,
+}
+
+/// A measurement ring centered on an atom
+#[derive(Clone, Copy, Debug)]
+pub struct MeasurementRing {
+    /// The outer radius of the ring
+    pub radius: f32,
+    /// The color of the ring, including opacity
+    pub color: Color,
 }
 
 impl State {
@@ -36,6 +47,7 @@ impl State {
                     color: [255, 128, 32, 255],
                     shuttle: s,
                     label: format!("{idx}"),
+                    measurement: None,
                 })
                 .collect(),
             time: "Time: 42 us".to_owned(),
