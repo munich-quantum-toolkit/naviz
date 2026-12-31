@@ -1,4 +1,4 @@
-use fraction::{GenericFraction, Integer, Ratio, ToPrimitive};
+use fraction::{GenericFraction, Ratio, ToPrimitive};
 
 /// Convert exact coordinates and timing values for playback.
 pub(crate) trait ToFloat {
@@ -6,28 +6,30 @@ pub(crate) trait ToFloat {
     fn f64(&self) -> f64;
 }
 
-impl<T: Clone + Integer + ToPrimitive> ToFloat for GenericFraction<T>
+impl<T: Clone + fraction::Integer + ToPrimitive> ToFloat for GenericFraction<T>
 where
     Ratio<T>: ToPrimitive,
 {
     fn f32(&self) -> f32 {
-        self.to_f32().unwrap_or_else(|| self.f64() as f32)
+        self.f64() as f32
     }
 
     fn f64(&self) -> f64 {
-        if let Some(integer) = self.to_i64() {
-            return integer as f64;
+        // Round the ratio once. Rounding the numerator and denominator separately
+        // can put a pair of traps outside its interaction radius.
+        match self {
+            Self::Rational(sign, ratio) if !fits(ratio.numer()) || !fits(ratio.denom()) => ratio
+                .to_f64()
+                .map(|v| if sign.is_negative() { -v } else { v }),
+            _ => self.to_f64(),
         }
-        // Convert the ratio directly. Rounding its numerator and denominator
-        // separately can move a CZ pair outside its interaction radius.
-        let Self::Rational(sign, ratio) = self else {
-            return self.to_f64().unwrap_or(f64::NAN);
-        };
-        let value = ratio.to_f64().expect("a finite ratio fits in f64");
-        if sign.is_negative() {
-            -value
-        } else {
-            value
-        }
+        .unwrap_or(f64::NAN)
     }
+}
+
+/// Checks whether `integer` lies in the range where [f64] represents every integer exactly.
+fn fits(integer: &impl ToPrimitive) -> bool {
+    integer
+        .to_u64()
+        .is_some_and(|n| n <= 1 << f64::MANTISSA_DIGITS)
 }

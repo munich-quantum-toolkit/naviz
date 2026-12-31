@@ -21,8 +21,8 @@ releases may include breaking changes.
 
 - 💥 Use one JSON architecture file for playback and for zoned compilation in
   MQT QMAP ([#714]) ([**@denialhaag**], [**@burgholzer**])
-- 💥 Use `f64` for movement speed and playback times in the Rust API ([#714])
-  ([**@denialhaag**])
+- 💥 Use `f64` for movement speed and playback times in the Rust API ([#714],
+  [#728]) ([**@denialhaag**], [**@burgholzer**])
 - ⚡️ Reduce the time it takes to load large trap arrays and prepare long
   programs for playback ([#714]) ([**@burgholzer**])
 
@@ -33,6 +33,8 @@ releases may include breaking changes.
 
 ### Fixed
 
+- 🐛 Prevent playback rounding from changing gate targets and move durations
+  ([#728]) ([**@denialhaag**], [**@burgholzer**])
 - 🐛 Keep atoms in view at the start of playback ([#714]) ([**@burgholzer**])
 - 🐛 Enable graphics backends for video export from the standalone Python wheel
   ([#698]) ([**@denialhaag**], [**@burgholzer**])
@@ -48,6 +50,7 @@ _📚 Refer to the [GitHub Release Notes] for previous changelogs._
 
 <!-- PR links (sorted by PR number in descending order) -->
 
+[#728]: https://github.com/munich-quantum-toolkit/naviz/pull/728
 [#714]: https://github.com/munich-quantum-toolkit/naviz/pull/714
 [#711]: https://github.com/munich-quantum-toolkit/naviz/pull/711
 [#698]: https://github.com/munich-quantum-toolkit/naviz/pull/698

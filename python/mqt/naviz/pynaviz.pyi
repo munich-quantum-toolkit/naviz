@@ -6,17 +6,15 @@ __all__ = ["Repository", "export_video"]
 
 @final
 class Repository:
+    """Provides access to architecture or style files by identifier."""
     @staticmethod
     def architectures() -> Repository:
-        """Get the architecture repository."""
+        """Returns the repository of bundled and user-defined architectures."""
     def get(self, /, identifier: str) -> str | None:
-        """Return the contents of the configuration file as a string.
-
-        Return ``None`` if the repository has no entry for ``identifier``.
-        """
+        """Returns the configuration file contents as a string, or ``None`` if ``identifier`` is unknown."""
     @staticmethod
     def styles() -> Repository:
-        """Get the styles repository."""
+        """Returns the repository of bundled and user-defined styles."""
 
 def export_video(
     input_data: str,
@@ -26,8 +24,7 @@ def export_video(
     architecture: str,
     style: str,
 ) -> None:
-    """Export the program in ``input_data`` to ``output`` at the given resolution and frame rate.
+    """Exports the program in ``input_data`` to ``output`` at the given resolution and frame rate.
 
-    Pass the architecture as a JSON string and the style as a string.
-    You can also retrieve both from ``Repository`` by ID.
+    ``architecture`` is a JSON string and ``style`` is the text of a style file. You can retrieve both from ``Repository`` by identifier.
     """

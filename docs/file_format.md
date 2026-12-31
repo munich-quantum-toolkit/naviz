@@ -16,11 +16,11 @@
 
 ### Type Aliases
 
-| Alias      | Type                    | Description                                                                     |
-| ---------- | ----------------------- | ------------------------------------------------------------------------------- |
-| `position` | `tuple(number, number)` | A position                                                                      |
-| `target`   | `id \| set(target)`     | A target (i.e., a zone, an atom, or a set containing multiple targets)          |
-| `time`     | `number`                | A time; can also be one of the [relative times](#automatic-time--relative-time) |
+| Alias      | Type                    | Description                                                            |
+| ---------- | ----------------------- | ---------------------------------------------------------------------- |
+| `position` | `tuple(number, number)` | A position                                                             |
+| `target`   | `id \| set(target)`     | A target (i.e., a zone, an atom, or a set containing multiple targets) |
+| `time`     | `number`                | A time or a [relative time](#automatic-time-relative-time)             |
 
 ## Architecture Configuration
 
@@ -390,7 +390,7 @@ The `cz`-operation can be applied to a target using the `cz`-command.
 
 ### Syntactic Sugar
 
-#### Automatic Time / Relative Time
+#### Automatic Time (Relative Time)
 
 The time may be specified relative to the start or the end of the previous
 operation.

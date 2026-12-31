@@ -9,13 +9,13 @@ use std::{
 use fraction::Fraction;
 use naviz_parser::{
     config::{
-        architecture::{ArchitectureConfig, ZoneConfig as Zone},
+        architecture::ArchitectureConfig,
         visual::{
             LeftRightPosition, OperationConfigConfigConfig, TopBottomPosition, VisualConfig,
             ZoneConfigConfig,
         },
     },
-    input::concrete::{InstructionGroup, Instructions, SetupInstruction, TimedInstruction},
+    input::concrete::{Instructions, SetupInstruction, TimedInstruction},
 };
 use naviz_state::{
     config::{
@@ -30,11 +30,10 @@ use crate::{
     color::Color,
     interpolator::{
         Constant, ConstantJerkFixedAverageVelocity, ConstantJerkFixedMaxVelocity,
-        ConstantTransitionPoint, DurationCalculable, Endpoint, InterpolationFunction, MaxVelocity,
-        Triangle,
+        ConstantTransitionPoint, Endpoint, InterpolationFunction, Triangle,
     },
-    position::{AtomPosition, GatePosition, InteractionRadius, Position},
-    timeline::{Time, Timeline},
+    position::{AtomPosition, Position},
+    timeline::{add_time, Time, Timeline},
     to_float::ToFloat,
 };
 
@@ -54,16 +53,16 @@ impl InterpolationFunction<(), Overlay> for Triangle {
 
 /// The timelines for a single atom
 pub struct AtomTimelines {
-    position: Timeline<(), AtomPosition, f32, ConstantJerkFixedAverageVelocity>,
-    overlay: Timeline<(), Overlay, f32, Triangle>,
-    shuttling: Timeline<ConstantTransitionPoint, bool, f32, Constant>,
+    position: Timeline<(), AtomPosition, f64, ConstantJerkFixedAverageVelocity>,
+    overlay: Timeline<(), Overlay, f64, Triangle>,
+    shuttling: Timeline<ConstantTransitionPoint, bool, f64, Constant>,
 }
 
 impl AtomTimelines {
     /// Creates new AtomTimelines from the passed default values
     pub fn new(position: Position, overlay_color: Color, size: f32, shuttling: bool) -> Self {
         Self::with_position(
-            AtomPosition::Interpolated(position.x.into(), position.y.into()),
+            AtomPosition([position.x.into(), position.y.into()]),
             overlay_color,
             size,
             shuttling,
@@ -88,7 +87,7 @@ impl AtomTimelines {
 
     /// Gets the values of these timelines at the passed time
     pub fn get(&self, time: Time) -> (Position, Color, f32, bool) {
-        let (x, y) = self.position.get(time).coordinates();
+        let AtomPosition([x, y]) = self.position.get(time);
         let Overlay(color, size) = self.overlay.get(time);
         (
             Position {
@@ -100,48 +99,23 @@ impl AtomTimelines {
             self.shuttling.get(time),
         )
     }
-
-    /// Check resting atoms in their original precision. Interpolation needs wider fractions.
-    fn gate_target(&self, time: Time, zones: &[&Zone], direct: bool) -> Option<GatePosition> {
-        let select =
-            |p: GatePosition| (direct || zones.iter().any(|zone| p.in_zone(zone))).then_some(p);
-        self.position.sample(
-            time,
-            |position| match position {
-                AtomPosition::Exact((x, y)) => {
-                    let selected = direct
-                        || zones
-                            .iter()
-                            .any(|z| z.from.0 <= x && x <= z.to.0 && z.from.1 <= y && y <= z.to.1);
-                    selected.then(|| position.gate_position())
-                }
-                _ => select(position.gate_position()),
-            },
-            |fraction, (), from, to| {
-                let progress = ConstantJerkFixedAverageVelocity().interpolate(fraction, (), 0., 1.);
-                select(GatePosition::interpolate(from, to, progress))
-            },
-        )
-    }
 }
 
-/// An atom-state in the animator
-struct Atom {
-    /// id of the atom
-    id: String,
-    /// display name (label) of the atom
-    name: String,
-    /// the timelines of the atom
+/// An atom while the animator builds the playback timelines.
+struct Atom<'a> {
+    /// The atom identifier from the program.
+    id: &'a str,
+    /// The atom's playback timelines.
     timelines: AtomTimelines,
 }
 
-/// The animator.
-/// Contains the calculated [Atom]-states and static [Config].
+/// The playback timelines and static [Config] for an animation.
 ///
-/// Use [Animator::state] to get the animated state
-/// and [Animator::config] to get the [Config].
+/// Use [Animator::state] to get the animated state and [Animator::config] to get the [Config].
 pub struct Animator {
-    atoms: Vec<Atom>,
+    /// The display name and playback timelines of each atom in setup order.
+    atoms: Vec<(String, AtomTimelines)>,
+    /// The rendering configuration shared by all frames.
     config: Arc<Config>,
 
     /// The total durations of the animations
@@ -179,26 +153,15 @@ impl Animator {
         let mut atoms: Vec<_> = input
             .setup
             .iter()
-            .map(|a| match a {
-                SetupInstruction::Atom { position, id } => Atom {
-                    id: id.clone(),
-                    name: get_name(&visual.atom.legend.name, id),
-                    timelines: AtomTimelines::with_position(
-                        AtomPosition::Exact(*position),
-                        Color::default(),
-                        visual.atom.radius.f32(),
-                        false,
-                    ),
-                },
+            .map(|SetupInstruction::Atom { position, id }| Atom {
+                id,
+                timelines: AtomTimelines::with_position(
+                    (*position).into(),
+                    Color::default(),
+                    visual.atom.radius.f32(),
+                    false,
+                ),
             })
-            .collect();
-
-        // Accumulate times in double precision. Adding exact decimal fractions
-        // can overflow even when each individual duration fits in a u64 ratio.
-        let mut absolute_timeline: VecDeque<(_, VecDeque<_>)> = input
-            .instructions
-            .into_iter()
-            .map(|(t, i)| (t.f64(), i.into()))
             .collect();
 
         let mut setup = input
@@ -218,64 +181,103 @@ impl Animator {
             .chain(architecture.trap.values().map(|t| t.position))
             .for_each(&mut include);
 
+        // Sum relative times before adding the absolute start to avoid rounding each step.
+        let mut pending: VecDeque<_> = input
+            .instructions
+            .into_iter()
+            .map(|(start, groups)| (start.f64(), 0., VecDeque::from(groups)))
+            .collect();
+        let overlay = |config: &OperationConfigConfigConfig| {
+            Overlay(
+                config.color.into(),
+                config.radius.get(visual.atom.radius).f32(),
+            )
+        };
+        let rz = overlay(&visual.operation.config.rz);
+        let ry = overlay(&visual.operation.config.ry);
+        let cz = overlay(&visual.operation.config.cz);
+        let radius = architecture.distance.interaction.f64();
+        let mut gates = Vec::new();
         let mut duration_total = 0.0_f64;
+        let mut durations = Vec::new();
 
-        // Animate the atoms
-        while let Some((time, mut relative_timeline)) = absolute_timeline.pop_front() {
-            if let Some((_, offset, group)) = relative_timeline.pop_front() {
-                let InstructionGroup {
-                    variable,
-                    instructions,
-                } = group;
+        // Schedule each group, record atom motion, and defer gate targeting.
+        while let Some((origin, elapsed, mut relative)) = pending.pop_front() {
+            let absolute = |offset| add_time(origin, offset);
+            let start = absolute(elapsed);
+            let Some((_, _, group)) = relative.pop_front() else {
+                continue;
+            };
+            for instr in &group.instructions {
+                durations.push(get_duration(instr, &atoms, architecture, start, indices));
+            }
+            let elapsed_end = add_time(elapsed, durations.iter().copied().fold(0., f64::max));
+            let end = absolute(elapsed_end);
+            duration_total = duration_total.max(end);
 
-                // Duration of the group
-                let mut duration = 0.0_f64;
-                // Start time of the group
-                let start_time = time + offset.f64();
-
-                // The invariable duration (if not set to `variable`)
-                let invariable_duration = (!variable).then_some(()).and_then(|()| {
-                    instructions
-                        .iter()
-                        .map(|i| get_duration(i, &atoms, architecture, start_time, indices))
-                        .reduce(f64::max)
-                });
-
-                for instruction in instructions {
-                    // Duration of the current instruction (or the group if not `variable`)
-                    let current_duration = invariable_duration.unwrap_or_else(|| {
-                        get_duration(&instruction, &atoms, architecture, start_time, indices)
-                    });
-                    // Update duration of group
-                    duration = duration.max(current_duration);
-
-                    if let Some(position) = get_position(&instruction) {
-                        include(position);
-                    }
-
-                    let targets =
-                        targeted(&mut atoms, &instruction, start_time, architecture, indices);
-                    insert_animation(targets, &instruction, start_time, current_duration, &visual);
-                }
-
-                let next_from_start = relative_timeline
-                    .front()
-                    .map(|(x, _, _)| *x)
-                    .unwrap_or_default();
-                // Update duration of whole animation by duration of group
-                let end_time = start_time + duration;
-                duration_total = duration_total.max(end_time);
-                let next_time = if next_from_start {
-                    start_time
+            for (instruction, duration) in group.instructions.into_iter().zip(durations.drain(..)) {
+                // Only variable groups allow instructions to finish before the group ends.
+                // Use the scheduled end so that the next instruction starts at rest.
+                let finish = if group.variable {
+                    absolute(add_time(elapsed, duration))
                 } else {
-                    end_time
+                    end
                 };
-                let idx = absolute_timeline
-                    .binary_search_by(|(t, _)| t.total_cmp(&next_time))
-                    .unwrap_or_else(|idx| idx);
-                absolute_timeline.insert(idx, (next_time, relative_timeline));
+                let duration = finish - start;
+                let (id, position, transfer) = match instruction {
+                    TimedInstruction::Load { id, position } => {
+                        (id, position, Some((ConstantTransitionPoint::Start, true)))
+                    }
+                    TimedInstruction::Store { id, position } => {
+                        (id, position, Some((ConstantTransitionPoint::End, false)))
+                    }
+                    TimedInstruction::Move { id, position } => (id, Some(position), None),
+                    TimedInstruction::Rz { targets, .. } => {
+                        gates.push((start, duration, targets, rz, None));
+                        continue;
+                    }
+                    TimedInstruction::Ry { targets, .. } => {
+                        gates.push((start, duration, targets, ry, None));
+                        continue;
+                    }
+                    TimedInstruction::Cz { targets } => {
+                        gates.push((start, duration, targets, cz, Some(radius)));
+                        continue;
+                    }
+                };
+                position.into_iter().for_each(&mut include);
+                for atom in atoms[indices(&id)].iter_mut().filter(|atom| atom.id == id) {
+                    if let Some(position) = position {
+                        let keyframe = (start, duration, (), position.into());
+                        atom.timelines.position.add(keyframe);
+                    }
+                    if let Some((point, shuttling)) = transfer {
+                        let keyframe = (start, duration, point, shuttling);
+                        atom.timelines.shuttling.add(keyframe);
+                    }
+                }
+            }
+
+            if let Some((from_start, offset, _)) = relative.front() {
+                let base = if *from_start { elapsed } else { elapsed_end };
+                let next = add_time(base, offset.f64());
+                let time = absolute(next);
+                let idx =
+                    pending.partition_point(|&(base, offset, _)| add_time(base, offset) < time);
+                pending.insert(idx, (origin, next, relative));
             }
         }
+
+        // A negative offset can schedule a move before a gate listed earlier, so add all moves first.
+        for (start, duration, targets, overlay, radius) in gates {
+            for atom in targeted(&mut atoms, &targets, start, radius, architecture, indices) {
+                atom.timelines.overlay.add((start, duration, overlay));
+            }
+        }
+        let atoms = atoms
+            .into_iter()
+            .map(|atom| (get_name(&visual.atom.legend.name, atom.id), atom.timelines))
+            .collect();
 
         // Apply the display margin after conversion so full-range fractions cannot overflow.
         let margin = visual.coordinate.margin.f64();
@@ -504,13 +506,7 @@ impl Animator {
             atoms: self
                 .atoms
                 .iter()
-                .map(
-                    |Atom {
-                         id: _,
-                         name,
-                         timelines,
-                     }| (timelines.get(time), name),
-                )
+                .map(|(name, timelines)| (timelines.get(time), name))
                 .map(
                     |((position, overlay_color, size, shuttling), name)| AtomState {
                         position: position.into(),
@@ -553,121 +549,25 @@ impl Animator {
     }
 }
 
-/// Extracts the position of a [TimedInstruction],
-/// if the instruction has a position,
-/// otherwise returns [None].
-fn get_position(instruction: &TimedInstruction) -> Option<(Fraction, Fraction)> {
-    match instruction {
-        TimedInstruction::Load { position, .. } | TimedInstruction::Store { position, .. } => {
-            *position
-        }
-        TimedInstruction::Move { position, .. } => Some(*position),
-        _ => None,
-    }
-}
-
-/// Select the atoms affected when the instruction starts.
-fn targeted<'a>(
-    mut atoms: &'a mut [Atom],
-    instruction: &'a TimedInstruction,
-    start_time: f64,
-    architecture: &'a ArchitectureConfig,
-    indices: impl Fn(&str) -> Range<usize>,
-) -> impl Iterator<Item = &'a mut AtomTimelines> {
-    let time = (start_time as f32).into();
-    let (targets, zones): (&[String], Vec<_>) = match instruction {
-        TimedInstruction::Load { id, .. }
-        | TimedInstruction::Store { id, .. }
-        | TimedInstruction::Move { id, .. } => (std::slice::from_ref(id), vec![]),
-        TimedInstruction::Rz { targets, .. }
-        | TimedInstruction::Ry { targets, .. }
-        | TimedInstruction::Cz { targets } => (
-            targets,
-            targets
-                .iter()
-                .filter_map(|id| architecture.zone.get(id))
-                .collect(),
-        ),
-    };
-    if let ([], [id]) = (zones.as_slice(), targets) {
-        atoms = &mut atoms[indices(id)];
-    }
-    let cz = matches!(instruction, TimedInstruction::Cz { .. }).then(|| {
-        let mut in_zone: Vec<_> = atoms
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, a)| {
-                let position = a
-                    .timelines
-                    .gate_target(time, &zones, targets.contains(&a.id))?;
-                Some((idx, position.coordinates(), position))
-            })
-            .collect();
-
-        let mut targeted = vec![false; atoms.len()];
-        let radius = InteractionRadius::from(&architecture.distance.interaction);
-        // Sweep along the longer axis so columns work as well as rows.
-        let span = |axis: usize| {
-            let coords = in_zone.iter().map(|(_, p, _)| p[axis]);
-            Some(coords.clone().reduce(f64::max)? - coords.reduce(f64::min)?)
-        };
-        let axis = usize::from(span(1) > span(0));
-        in_zone.sort_unstable_by(|(_, a, _), (_, b, _)| a[axis].total_cmp(&b[axis]));
-        let mut first = 0;
-        for (i, (a, xy, a_pos)) in in_zone.iter().enumerate() {
-            if targeted[*a] {
-                continue;
-            }
-            let window = radius.window(xy[axis]);
-            let band = radius.window(xy[1 - axis]);
-            while first < i && in_zone[first].1[axis] < *window.start() {
-                first += 1;
-            }
-            if let Some((b, _, _)) = in_zone[first..]
-                .iter()
-                .take_while(|(_, p, _)| p[axis] <= *window.end())
-                .find(|(b, p, b_pos)| {
-                    a != b && band.contains(&p[1 - axis]) && a_pos.within_radius(b_pos, &radius)
-                })
-            {
-                targeted[*a] = true;
-                targeted[*b] = true;
-            }
-        }
-        targeted
-    });
-    atoms
-        .iter_mut()
-        .enumerate()
-        .filter(move |(idx, a)| match &cz {
-            Some(targeted) => targeted[*idx],
-            None => {
-                targets.contains(&a.id)
-                    || (!zones.is_empty() && a.timelines.gate_target(time, &zones, false).is_some())
-            }
-        })
-        .map(|(_, a)| &mut a.timelines)
-}
-
-/// Compute duration from the atom position at the start of the instruction.
+/// Returns the minimum duration of an instruction.
+///
+/// For a move, the distance is measured from the atom's position at `start`.
 fn get_duration(
     instruction: &TimedInstruction,
     atoms: &[Atom],
     architecture: &ArchitectureConfig,
-    time: f64,
+    start: f64,
     indices: impl Fn(&str) -> Range<usize>,
 ) -> f64 {
     match instruction {
         TimedInstruction::Load { .. } => architecture.time.load,
         TimedInstruction::Store { .. } => architecture.time.store,
         TimedInstruction::Move { position, id } => atoms[indices(id)].first().map_or(0., |atom| {
-            let start = atom.timelines.position.get((time as f32).into());
-            let distance = start.distance(AtomPosition::Exact(*position));
-            ConstantJerkFixedMaxVelocity::new_fixed(MaxVelocity(
-                architecture.movement.max_speed as f32,
-            ))
-            .duration((), 0., distance as f32)
-            .into()
+            let from = atom.timelines.position.get(start.into());
+            ConstantJerkFixedMaxVelocity::move_duration(
+                from.distance((*position).into()),
+                architecture.movement.max_speed,
+            )
         }),
         TimedInstruction::Rz { .. } => architecture.time.rz,
         TimedInstruction::Ry { .. } => architecture.time.ry,
@@ -675,48 +575,82 @@ fn get_duration(
     }
 }
 
-/// Add the keyframes for one instruction to all its targets.
-fn insert_animation<'a>(
-    mut targets: impl Iterator<Item = &'a mut AtomTimelines>,
-    instruction: &TimedInstruction,
-    start_time: f64,
-    duration: f64,
-    visual: &VisualConfig,
-) {
-    let time = start_time as f32;
-    // Round both endpoints on the same clock as the next instruction.
-    let move_duration = (start_time + duration) as f32 - time;
-    let duration = duration as f32;
-    let mut gate = |config: &OperationConfigConfigConfig| {
-        let overlay = LazyCell::new(|| {
-            Overlay(
-                config.color.into(),
-                config.radius.get(visual.atom.radius).f32(),
-            )
-        });
-        for timelines in targets.by_ref() {
-            timelines.overlay.add((time, duration, *overlay));
-        }
-    };
-    let transfer = match instruction {
-        TimedInstruction::Rz { .. } => return gate(&visual.operation.config.rz),
-        TimedInstruction::Ry { .. } => return gate(&visual.operation.config.ry),
-        TimedInstruction::Cz { .. } => return gate(&visual.operation.config.cz),
-        TimedInstruction::Load { .. } => Some((ConstantTransitionPoint::Start, true)),
-        TimedInstruction::Store { .. } => Some((ConstantTransitionPoint::End, false)),
-        TimedInstruction::Move { .. } => None,
-    };
-    let position = get_position(instruction);
-    for timelines in targets {
-        if let Some(position) = position {
-            timelines
-                .position
-                .add((time, move_duration, (), AtomPosition::Exact(position)));
-        }
-        if let Some((point, shuttling)) = transfer {
-            timelines.shuttling.add((time, duration, point, shuttling));
-        }
+/// Selects the atoms affected by a gate starting at `start`.
+///
+/// A CZ gate requires another selected atom within the interaction `radius`.
+fn targeted<'a, 'id>(
+    mut atoms: &'a mut [Atom<'id>],
+    targets: &'a [String],
+    start: f64,
+    radius: Option<f64>,
+    architecture: &'a ArchitectureConfig,
+    indices: impl Fn(&str) -> Range<usize>,
+) -> impl Iterator<Item = &'a mut Atom<'id>> {
+    let zones: Vec<_> = targets
+        .iter()
+        .filter_map(|id| architecture.zone.get(id))
+        .map(|zone| (zone.from.into(), zone.to.into()))
+        .collect();
+    if let ([], [id]) = (zones.as_slice(), targets) {
+        atoms = &mut atoms[indices(id)];
     }
+    let position = move |atom: &Atom| {
+        let named = targets.iter().any(|id| id == atom.id);
+        if !named && zones.is_empty() {
+            return None;
+        }
+        let position = atom.timelines.position.get(start.into());
+        (named || zones.iter().any(|&(from, to)| position.between(from, to))).then_some(position)
+    };
+    let cz = radius.map(|radius| {
+        let mut in_zone: Vec<_> = atoms
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, atom)| Some((idx, position(atom)?)))
+            .collect();
+
+        let mut targeted = vec![false; atoms.len()];
+        // Sweep along the longer axis so columns work as well as rows.
+        let span = |axis: usize| {
+            let coords = in_zone.iter().map(|(_, p)| p.0[axis]);
+            Some(coords.clone().reduce(f64::max)? - coords.reduce(f64::min)?)
+        };
+        let axis = usize::from(span(1) > span(0));
+        in_zone.sort_unstable_by(|(_, a), (_, b)| a.0[axis].total_cmp(&b.0[axis]));
+        // The widest tolerance bounds the search. Each pair uses its own tolerance.
+        let tolerance = in_zone
+            .iter()
+            .map(|(_, p)| p.tolerance())
+            .fold(0., f64::max);
+        let window = radius + tolerance;
+        let mut first = 0;
+        for &(a, p) in &in_zone {
+            if targeted[a] {
+                continue;
+            }
+            // An earlier atom with a partner can still be this atom's only neighbor.
+            for &(b, q) in &in_zone[first..] {
+                let gap = q.0[axis] - p.0[axis];
+                if gap < -window {
+                    first += 1;
+                } else if gap > window {
+                    break;
+                } else if a != b && p.within_radius(q, radius) {
+                    targeted[a] = true;
+                    targeted[b] = true;
+                    break;
+                }
+            }
+        }
+        targeted
+    });
+    atoms.iter_mut().enumerate().filter_map(move |(idx, atom)| {
+        let selected = match &cz {
+            Some(targeted) => targeted[idx],
+            None => position(atom).is_some(),
+        };
+        selected.then_some(atom)
+    })
 }
 
 /// Gets a name based of an id (from a regex-string-map)

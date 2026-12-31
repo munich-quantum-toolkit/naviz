@@ -4,7 +4,7 @@ use std::ops::{Add, Mul};
 
 use crate::{
     position::{AtomPosition, Position},
-    timeline::{Duration, Time},
+    timeline::Time,
 };
 
 /// The endpoint of an interpolation function
@@ -102,7 +102,7 @@ impl<T> InterpolationFunction<Time, T> for Constant {
 pub struct Linear();
 impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> for Linear {
     fn interpolate(&self, fraction: Time, _argument: (), from: T, to: T) -> T {
-        let fraction = fraction.0;
+        let fraction = fraction.0 as f32;
         from * (1. - fraction) + to * fraction
     }
 }
@@ -118,7 +118,7 @@ impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> f
     const ENDPOINT: Endpoint = Endpoint::FROM;
 
     fn interpolate(&self, fraction: Time, _argument: (), from: T, to: T) -> T {
-        let mut fraction = fraction.0;
+        let mut fraction = fraction.0 as f32;
         fraction *= 2.;
         if fraction >= 1. {
             fraction = 1. - (fraction - 1.);
@@ -128,15 +128,14 @@ impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> f
     }
 }
 
-/// A cubic interpolation
+/// Cubic interpolation.
 ///
-/// Will interpolate from `from` to `to` using cubic functions.
-/// Taken from [easings.net][<https://easings.net/#easeInOutCubic>]
+/// The [easeInOutCubic](https://easings.net/#easeInOutCubic) curve starts and ends with zero slope.
 #[derive(Default)]
 pub struct Cubic();
 impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> for Cubic {
     fn interpolate(&self, fraction: Time, _argument: (), from: T, to: T) -> T {
-        let fraction = fraction.as_f32();
+        let fraction = fraction.0 as f32;
 
         let fraction_cubic = if fraction < 0.5 {
             4. * fraction.powi(3)
@@ -144,7 +143,7 @@ impl<T: Mul<f32, Output = I>, I: Add<Output = T>> InterpolationFunction<(), T> f
             1. - (-2. * fraction + 2.).powi(3) / 2.
         };
 
-        Linear().interpolate(fraction_cubic.into(), (), from, to)
+        Linear().interpolate(f64::from(fraction_cubic).into(), (), from, to)
     }
 }
 
@@ -228,7 +227,7 @@ impl<A: Copy, T: ConstantJerkImpl<A>> InterpolationFunction<A, f32> for T {
         let v0 = self.v0(argument, from, to);
         let s0 = self.s0(argument, from, to);
         let t_total = self.t_total(argument, from, to);
-        let t = (fraction.0 - 0.5) * t_total;
+        let t = (fraction.0 as f32 - 0.5) * t_total;
         -j0 / 6. * t.powi(3) + v0 * t + s0
     }
 }
@@ -236,7 +235,7 @@ impl<A: Copy, T: ConstantJerkImpl<A>> InterpolationFunction<A, f32> for T {
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Jerk(pub f32);
 
-/// A [ConstantJerkImpl] with a constant jerk.
+/// Interpolates motion with a specified constant jerk.
 pub struct ConstantJerk();
 
 impl ConstantJerk {
@@ -273,11 +272,17 @@ impl ConstantJerkImpl<Jerk> for ConstantJerk {
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct MaxVelocity(pub f32);
 
-/// A [ConstantJerkImpl] with a set maximum velocity.
-/// The jerk value is calculated from the maximum velocity for a given interpolation.
+/// Interpolates motion with constant jerk and a specified maximum velocity.
 pub struct ConstantJerkFixedMaxVelocity();
 
 impl ConstantJerkFixedMaxVelocity {
+    /// The duration of a move over `distance`.
+    ///
+    /// With constant jerk, the average velocity is two thirds of the maximum.
+    pub(crate) fn move_duration(distance: f64, max_velocity: f64) -> f64 {
+        1.5 * distance / max_velocity
+    }
+
     pub fn new_fixed(max_velocity: MaxVelocity) -> FixedArgument<MaxVelocity, Self> {
         FixedArgument {
             argument: max_velocity,
@@ -316,8 +321,7 @@ impl AverageVelocity {
     }
 }
 
-/// A [ConstantJerkImpl] with a set average velocity.
-/// The jerk value is calculated from the average velocity for a given interpolation.
+/// Interpolates motion with constant jerk and a specified average velocity.
 pub struct ConstantJerkFixedAverageVelocity();
 
 impl ConstantJerkFixedAverageVelocity {
@@ -392,16 +396,12 @@ impl InterpolationFunction<(), AtomPosition> for ConstantJerkFixedAverageVelocit
         &self,
         time: Time,
         (): (),
-        from: AtomPosition,
-        to: AtomPosition,
+        AtomPosition([x, y]): AtomPosition,
+        AtomPosition([to_x, to_y]): AtomPosition,
     ) -> AtomPosition {
-        if time.0 == 0. {
-            return from;
-        }
-        let progress = f64::from(self.interpolate(time, (), 0., 1.));
-        let (x, y) = from.coordinates();
-        let (to_x, to_y) = to.coordinates();
-        AtomPosition::Interpolated(x + (to_x - x) * progress, y + (to_y - y) * progress)
+        let u = time.0;
+        let progress = u * u * (3. - 2. * u);
+        AtomPosition([x + (to_x - x) * progress, y + (to_y - y) * progress])
     }
 }
 
@@ -495,9 +495,9 @@ impl<A: Copy, I: InterpolationFunction<A, f32> + DurationCalculable<A, f32>>
 
         // Rescale the shorter times fraction (and clamp to 1)
         let (fx, fy) = if tx < ty {
-            ((fraction * ty / tx).min((1.).into()), fraction)
+            ((fraction * f64::from(ty / tx)).min((1.).into()), fraction)
         } else {
-            (fraction, (fraction * tx / ty).min((1.).into()))
+            (fraction, (fraction * f64::from(tx / ty)).min((1.).into()))
         };
 
         // Interpolate components

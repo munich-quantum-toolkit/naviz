@@ -1,33 +1,53 @@
-//! A [Timeline] which contains multiple [Keyframe]s and allows interpolating between them.
+//! A [Timeline] interpolates between [Keyframe]s.
 //!
-//! A [Keyframe]'s [value][Keyframe::value] will start at the [Keyframe]'s [time][Keyframe::time].
-//! It will then interpolate for the [Keyframe]'s specified [duration][Keyframe::duration],
-//! after which it will be held until the next [Keyframe].
-//! If a new [Keyframe] starts while another one would be interpolating,
-//! the new [Keyframe] will take precedence
-//! (which leads to a jump to the previous [Keyframe]'s [value][Keyframe::value]
-//! at the start of the new [Keyframe]).
+//! The first keyframe starts from the default value. Each later keyframe starts
+//! from the previous keyframe's endpoint, even if it interrupts that keyframe.
+//! The [interpolation function](InterpolationFunction) determines whether the
+//! endpoint is the target value or the starting value.
+//!
+//! If several keyframes start at the same time, the last one added takes precedence.
 
 use ordered_float::OrderedFloat;
 
 use crate::interpolator::InterpolationFunction;
 
-pub type Time = OrderedFloat<f32>;
+pub type Time = OrderedFloat<f64>;
 
-// Something which can represent a duration
-pub trait Duration {
-    /// Convert this duration to [f32]
-    fn as_f32(&self) -> f32;
+// One tick is a millionth of the configured time unit.
+const TICKS_PER_UNIT: f64 = 1e6;
+
+/// Returns whole ticks only if converting back preserves the original time.
+fn ticks(time: f64) -> Option<f64> {
+    // Reserve one bit so the sum or difference of two tick counts is exact.
+    const LIMIT: f64 = (1u64 << (f64::MANTISSA_DIGITS - 1)) as f64;
+    let ticks = (time * TICKS_PER_UNIT).round();
+    (ticks.abs() < LIMIT && ticks / TICKS_PER_UNIT == time).then_some(ticks)
 }
 
-impl Duration for f32 {
-    fn as_f32(&self) -> f32 {
+/// Keeps decimal offsets intact without rounding computed move durations.
+pub(crate) fn add_time(a: f64, b: f64) -> f64 {
+    match (ticks(a), ticks(b)) {
+        (Some(x), Some(y)) => (x + y) / TICKS_PER_UNIT,
+        _ => a + b,
+    }
+}
+
+/// The duration of a keyframe.
+///
+/// Use `()` for an instantaneous change.
+pub trait Duration {
+    /// Returns the duration in timeline units.
+    fn as_f64(&self) -> f64;
+}
+
+impl Duration for f64 {
+    fn as_f64(&self) -> f64 {
         *self
     }
 }
 
 impl Duration for () {
-    fn as_f32(&self) -> f32 {
+    fn as_f64(&self) -> f64 {
         0.
     }
 }
@@ -53,8 +73,8 @@ impl<A, T, Dur: Duration> Keyframe<A, T, Dur> {
     }
 
     /// The duration this keyframe will interpolate for
-    pub fn duration(&self) -> f32 {
-        self.duration.as_f32()
+    pub fn duration(&self) -> f64 {
+        self.duration.as_f64()
     }
 
     /// The value this keyframe will interpolate to
@@ -99,8 +119,8 @@ impl<T> From<(Time, T)> for Keyframe<(), T, ()> {
     }
 }
 
-impl<T> From<(f32, T)> for Keyframe<(), T, ()> {
-    fn from((time, value): (f32, T)) -> Self {
+impl<T> From<(f64, T)> for Keyframe<(), T, ()> {
+    fn from((time, value): (f64, T)) -> Self {
         Self::from((OrderedFloat::from(time), value))
     }
 }
@@ -116,8 +136,8 @@ impl<T, Dur: Duration> From<(Time, Dur, T)> for Keyframe<(), T, Dur> {
     }
 }
 
-impl<T, Dur: Duration> From<(f32, Dur, T)> for Keyframe<(), T, Dur> {
-    fn from((time, duration, value): (f32, Dur, T)) -> Self {
+impl<T, Dur: Duration> From<(f64, Dur, T)> for Keyframe<(), T, Dur> {
+    fn from((time, duration, value): (f64, Dur, T)) -> Self {
         Self::from((OrderedFloat::from(time), duration, value))
     }
 }
@@ -133,16 +153,15 @@ impl<A, T, Dur: Duration> From<(Time, Dur, A, T)> for Keyframe<A, T, Dur> {
     }
 }
 
-impl<A, T, Dur: Duration> From<(f32, Dur, A, T)> for Keyframe<A, T, Dur> {
-    fn from((time, duration, argument, value): (f32, Dur, A, T)) -> Self {
+impl<A, T, Dur: Duration> From<(f64, Dur, A, T)> for Keyframe<A, T, Dur> {
+    fn from((time, duration, argument, value): (f64, Dur, A, T)) -> Self {
         Self::from((OrderedFloat::from(time), duration, argument, value))
     }
 }
 
 /// A timeline which holds many keyframes and specifies the used interpolation function.
 pub struct Timeline<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> {
-    /// The keyframes of this functions.
-    /// This vector is expected to be ordered at any time.
+    /// Keyframes sorted by start time.
     keyframes: Vec<Keyframe<A, T, Dur>>,
     /// The default value, which is valid from `-Inf` until the first keyframe
     default: T,
@@ -187,74 +206,50 @@ impl<A: Copy, T: Copy, Dur: Duration, I: InterpolationFunction<A, T>> Timeline<A
         }
     }
 
-    /// Searches the keyframes for the index of the passed time.
-    /// See [slice::binary_search] for more information on the return type.
-    fn search_time(&self, time: Time) -> Result<usize, usize> {
-        self.keyframes.binary_search_by_key(&&time, Keyframe::time)
-    }
-
-    /// Finds the index for the keyframe that is active during the passed time.
-    /// This does not take the keyframe's duration into account,
-    /// meaning that the keyframe may already be finished
-    /// (though no other keyframe would be active in that case).
-    fn find_idx(&self, time: Time) -> Option<usize> {
-        match self.search_time(time) {
-            Ok(idx) => Some(idx),
-            Err(idx) => idx.checked_sub(1),
+    /// Returns the index after all keyframes starting at or before `time`.
+    fn insertion_index(&self, time: Time) -> usize {
+        // The animator usually schedules instructions in chronological order.
+        if self.keyframes.last().is_some_and(|last| last.time <= time) {
+            return self.keyframes.len();
         }
+        self.keyframes
+            .partition_point(|keyframe| keyframe.time <= time)
     }
 
-    /// Gets the value at the passed time.
-    /// Will interpolate the keyframe.
+    /// Gets the interpolated value at the passed time.
     pub fn get(&self, time: Time) -> T {
-        self.sample(
-            time,
-            |value| value,
-            |fraction, argument, from, to| {
-                self.interpolation_function
-                    .interpolate(fraction, argument, from, to)
-            },
-        )
-    }
-
-    /// Sample the same keyframes with a different output type.
-    pub(crate) fn sample<U>(
-        &self,
-        time: Time,
-        endpoint: impl Fn(T) -> U,
-        interpolate: impl Fn(Time, A, T, T) -> U,
-    ) -> U {
-        let idx = self.find_idx(time);
-        if let Some(idx) = idx {
-            let keyframe = &self.keyframes[idx];
-            let to = keyframe.value;
-            let from = idx
-                .checked_sub(1)
-                .map(|i| &self.keyframes[i])
-                .map(|k| I::ENDPOINT.get(self.default, k.value))
-                .unwrap_or(self.default);
-            let duration = keyframe.duration.as_f32().into();
-            let keyframe_relative_time = time - keyframe.time; // time inside keyframe
-            if keyframe_relative_time >= duration {
-                // outside of keyframe: return endpoint
-                return endpoint(I::ENDPOINT.get(from, to));
-            }
-            let fraction = keyframe_relative_time / duration;
-            interpolate(fraction, keyframe.argument, from, to)
-        } else {
-            endpoint(self.default)
+        let i = self.insertion_index(time);
+        let Some((keyframe, earlier)) = self.keyframes[..i].split_last() else {
+            return self.default;
+        };
+        let from = earlier
+            .last()
+            .map(|k| I::ENDPOINT.get(self.default, k.value))
+            .unwrap_or(self.default);
+        let start = keyframe.time.0;
+        let elapsed = time.0 - start;
+        let duration = keyframe.duration.as_f64();
+        if elapsed >= duration {
+            return I::ENDPOINT.get(from, keyframe.value);
         }
+        // Subtract in whole ticks where possible to preserve small offsets at large times.
+        let progress = match (ticks(time.0), ticks(start), ticks(start + duration)) {
+            (Some(t), Some(s), Some(e)) if e > s => (t - s) / (e - s),
+            _ => elapsed / duration,
+        };
+        self.interpolation_function.interpolate(
+            progress.into(),
+            keyframe.argument,
+            from,
+            keyframe.value,
+        )
     }
 
     /// Adds a keyframe into this [Timeline]
     pub fn add(&mut self, keyframe: impl Into<Keyframe<A, T, Dur>>) -> &mut Self {
         let keyframe = keyframe.into();
-        if self.keyframes.last().is_none_or(|last| last < &keyframe) {
-            self.keyframes.push(keyframe);
-        } else {
-            let index = self.search_time(keyframe.time).unwrap_or_else(|i| i);
-            self.keyframes.insert(index, keyframe);
-        }
+        let index = self.insertion_index(keyframe.time);
+        self.keyframes.insert(index, keyframe);
         self
     }
 
